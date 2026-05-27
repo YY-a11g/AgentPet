@@ -1,8 +1,4 @@
-// ============================================================
 // HTTP Server — serves control panel web UI + REST API
-// Replaces IPC-based control panel; accessible from any browser.
-// ============================================================
-
 import * as http from 'http';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -11,6 +7,10 @@ import { WindowManager } from './window-manager';
 import { PersistenceManager } from './persistence';
 import { CoordinationStrategy, PetConfig } from '../core/types';
 import { ConfigRuntime } from '../core/config-runtime';
+import {
+  createPetWithWindow, destroyPetWithWindow, petListSummary,
+  scanModels, resolveModelPath, getModelDir, syncLayoutToWindows,
+} from './shared/pet-actions';
 
 export type HttpServerContext = {
   petManager: PetManager;
@@ -46,7 +46,6 @@ function scanModelMotions(modelJsonPath: string): { modelName: string; groups: R
     }
     const raw = fs.readFileSync(modelJsonPath, 'utf8');
     const model = JSON.parse(raw);
-    // Support both FileReferences.Motions (Cubism 4 standard) and top-level Motions
     const motions = model.FileReferences?.Motions || model.Motions || {};
     const groups: Record<string, string[]> = {};
     for (const [groupName, files] of Object.entries(motions)) {
@@ -74,14 +73,12 @@ function serveStatic(req: http.IncomingMessage, res: http.ServerResponse): boole
   const url = new URL(req.url || '/', `http://localhost:${PORT}`);
   let filePath = path.join(STATIC_DIR, url.pathname.replace(/^\//, '') || 'control-panel.html');
 
-  // Prevent directory traversal
   if (!filePath.startsWith(STATIC_DIR)) {
     res.writeHead(403);
     res.end('Forbidden');
     return true;
   }
 
-  // Default to control-panel.html for root
   if (!path.extname(filePath)) {
     filePath = path.join(STATIC_DIR, 'control-panel.html');
   }
@@ -159,7 +156,6 @@ export function startHttpServer(ctx: HttpServerContext): http.Server {
     const routeMatch = matchRoute(req.method || 'GET', url.pathname);
 
     if (!routeMatch) {
-      // Try static file serving
       if (serveStatic(req, res)) return;
       res.writeHead(404);
       res.end('Not Found');
@@ -171,32 +167,17 @@ export function startHttpServer(ctx: HttpServerContext): http.Server {
     try {
       // ---- Pet Lifecycle ----
       if (req.method === 'GET' && url.pathname === '/api/pets') {
-        const pets = petManager.getAllPets().map(p => ({
-          petId: p.config.id, name: p.config.name, role: p.config.role,
-          state: p.state.agentState, emotion: p.emotion.current,
-        }));
-        return json(res, pets);
+        return json(res, petListSummary(petManager));
       }
 
       if (req.method === 'POST' && url.pathname === '/api/pets') {
         const body = await readBody(req);
-        const instance = petManager.createPet(body as Partial<PetConfig>);
-        const win = windowManager.createWindow(instance.config.id, instance.state.position);
-        const initPayload = {
-          config: instance.config,
-          state: instance.state,
-          mouseConfig: ConfigRuntime.get('mouseInteractions'),
-        };
-        win.browserWindow.webContents.on('did-finish-load', () => {
-          win.browserWindow.webContents.send('pet:init', initPayload);
-        });
-        await win.browserWindow.loadFile('dist/renderer/index.html');
-        return json(res, { petId: instance.config.id, config: instance.config });
+        const result = await createPetWithWindow(petManager, windowManager, body as Partial<PetConfig>);
+        return json(res, result);
       }
 
       if (req.method === 'DELETE' && routeMatch[1]) {
-        windowManager.destroyWindow(petId);
-        petManager.destroyPet(petId);
+        destroyPetWithWindow(petManager, windowManager, petId);
         return json(res, { success: true });
       }
 
@@ -205,9 +186,8 @@ export function startHttpServer(ctx: HttpServerContext): http.Server {
         const body = await readBody(req);
         const win = windowManager.getWindow(petId);
         if (!win || win.browserWindow.isDestroyed()) return json(res, { error: 'Pet window not found' }, 404);
-        const fullPath = path.resolve(MODEL_DIR, body.path);
+        const fullPath = resolveModelPath(body.path);
         if (!fs.existsSync(fullPath)) return json(res, { error: 'Model file not found' }, 404);
-        // Update the pet manager's config so motion queries return the correct model
         petManager.updatePetModelPath(petId, fullPath);
         win.browserWindow.webContents.send('pet:switchModel', fullPath);
         return json(res, { success: true });
@@ -261,52 +241,26 @@ export function startHttpServer(ctx: HttpServerContext): http.Server {
       // ---- Layout ----
       if (req.method === 'POST' && url.pathname === '/api/layout/row') {
         petManager.arrangeRow(20);
-        for (const pet of petManager.getAllPets()) {
-          windowManager.moveWindow(pet.config.id, pet.state.position.x, pet.state.position.y);
-        }
+        syncLayoutToWindows(petManager, windowManager);
         return json(res, { success: true });
       }
 
       if (req.method === 'POST' && url.pathname === '/api/layout/aggregate') {
         const body = await readBody(req);
         petManager.arrangeAggregate(body.cx || 500, body.cy || 300);
-        for (const pet of petManager.getAllPets()) {
-          windowManager.moveWindow(pet.config.id, pet.state.position.x, pet.state.position.y);
-        }
+        syncLayoutToWindows(petManager, windowManager);
         return json(res, { success: true });
       }
 
       if (req.method === 'POST' && url.pathname === '/api/layout/scatter') {
         petManager.arrangeScatter(1920, 1080);
-        for (const pet of petManager.getAllPets()) {
-          windowManager.moveWindow(pet.config.id, pet.state.position.x, pet.state.position.y);
-        }
+        syncLayoutToWindows(petManager, windowManager);
         return json(res, { success: true });
       }
 
       // ---- Models ----
       if (req.method === 'GET' && url.pathname === '/api/models') {
-        if (!fs.existsSync(MODEL_DIR)) return json(res, []);
-        const results: { name: string; path: string }[] = [];
-        for (const entry of fs.readdirSync(MODEL_DIR, { withFileTypes: true })) {
-          if (!entry.isDirectory()) continue;
-          const dirPath = path.join(MODEL_DIR, entry.name);
-          const rtPath = path.join(dirPath, 'runtime');
-          const searchDir = fs.existsSync(rtPath) ? rtPath : dirPath;
-          try {
-            for (const f of fs.readdirSync(searchDir)) {
-              if (f.endsWith('.model3.json')) {
-                const modelPath = path.join(searchDir, f);
-                const relative = path.relative(MODEL_DIR, modelPath).replace(/\\/g, '/');
-                results.push({
-                  name: entry.name.replace(/_/g, ' ') + ' (' + f.replace('.model3.json', '') + ')',
-                  path: relative,
-                });
-              }
-            }
-          } catch (_) { /* skip */ }
-        }
-        return json(res, results);
+        return json(res, scanModels());
       }
 
       // ---- Config ----
@@ -356,7 +310,6 @@ export function startHttpServer(ctx: HttpServerContext): http.Server {
         const body = await readBody(req);
         ConfigRuntime.reset(body.section || undefined);
         persistence.saveRuntimeConfig(ConfigRuntime.getAll() as unknown as Record<string, unknown>);
-        // If mouse config was reset, broadcast the new defaults to all open pet windows
         if (!body.section || body.section === 'mouseInteractions') {
           const mouseCfg = ConfigRuntime.get('mouseInteractions');
           const wins = windowManager.getAllWindows();
@@ -378,7 +331,6 @@ export function startHttpServer(ctx: HttpServerContext): http.Server {
         const body = await readBody(req);
         ConfigRuntime.set('mouseInteractions', body);
         persistence.saveRuntimeConfig(ConfigRuntime.getAll() as unknown as Record<string, unknown>);
-        // Broadcast to all pet windows
         const wins = windowManager.getAllWindows();
         for (const win of wins) {
           if (win.browserWindow && !win.browserWindow.isDestroyed()) {
@@ -406,11 +358,9 @@ export function startHttpServer(ctx: HttpServerContext): http.Server {
         if (!pet) return json(res, { error: 'Pet not found' }, 404);
         const modelPath = pet.config.appearance?.modelPath;
         if (!modelPath || modelPath === 'resources/pets/default') {
-          // Fall back to default model
-          return json(res, scanModelMotions(path.resolve(MODEL_DIR, 'mao_pro_zh/runtime/mao_pro.model3.json')));
+          return json(res, scanModelMotions(path.resolve(getModelDir(), 'mao_pro_zh/runtime/mao_pro.model3.json')));
         }
-        // modelPath may be relative or absolute
-        const resolved = path.isAbsolute(modelPath) ? modelPath : path.resolve(MODEL_DIR, modelPath);
+        const resolved = path.isAbsolute(modelPath) ? modelPath : path.resolve(getModelDir(), modelPath);
         return json(res, scanModelMotions(resolved));
       }
 
