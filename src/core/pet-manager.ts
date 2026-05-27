@@ -52,6 +52,7 @@ export class PetManager {
   private rendererPool: RendererPool;
   private config: PetManagerConfig;
   private eventListeners: Map<string, Array<(data: unknown) => void>> = new Map();
+  private autoSaveTimer: ReturnType<typeof setInterval> | null = null;
 
   constructor(config: PetManagerConfig) {
     this.config = config;
@@ -61,6 +62,11 @@ export class PetManager {
     this.sharedMemory = new SharedMemoryPool();
     this.animationClock = new AnimationClock();
     this.rendererPool = new RendererPool();
+
+    // Auto-save every 30 seconds to prevent data loss
+    this.autoSaveTimer = setInterval(() => {
+      if (this.pets.size > 0) this.persistAll();
+    }, 30000);
   }
 
   // ---- pet lifecycle ----
@@ -174,9 +180,6 @@ export class PetManager {
   destroyPet(petId: string): void {
     const instance = this.pets.get(petId);
     if (!instance) return;
-
-    // Persist state before destroying
-    this.persistPetState(instance);
 
     // Unregister from all subsystems
     this.animationClock.unregister(petId);
@@ -564,9 +567,9 @@ export class PetManager {
       state: instance.state,
       memory: instance.memory.serialize(),
       conversation: instance.conversation.serialize(),
-      agent: instance.agent.serialize(),
-      behavior: instance.behavior.serialize(),
-      emotion: instance.emotion.serialize(),
+      agentState: instance.agent.serialize(),
+      behaviorState: instance.behavior.serialize(),
+      emotionState: instance.emotion.serialize(),
     };
     // Emit for main process to write to disk
     this.emit('persist_pet', { petId: instance.config.id, data });
@@ -581,18 +584,18 @@ export class PetManager {
   restorePet(data: {
     config: PetConfig;
     state: PetInstanceState;
-    memory: ReturnType<MemorySystem['serialize']>;
-    conversation: ReturnType<ConversationManager['serialize']>;
-    agent: ReturnType<AgentEngine['serialize']>;
-    behavior: ReturnType<BehaviorDecisionEngine['serialize']>;
-    emotion: ReturnType<EmotionEngine['serialize']>;
+    memory: any;
+    conversation: any;
+    agentState: any;
+    behaviorState: any;
+    emotionState: any;
   }): PetInstance {
     const instance = this.createPet(data.config);
     instance.memory.deserialize(data.memory);
     instance.conversation.deserialize(data.conversation);
-    instance.agent.deserialize(data.agent);
-    instance.behavior.deserialize(data.behavior);
-    instance.emotion.deserialize(data.emotion);
+    instance.agent.deserialize(data.agentState);
+    instance.behavior.deserialize(data.behaviorState);
+    instance.emotion.deserialize(data.emotionState);
     instance.state = data.state;
     return instance;
   }
@@ -600,6 +603,7 @@ export class PetManager {
   // ---- cleanup ----
 
   shutdown(): void {
+    if (this.autoSaveTimer) clearInterval(this.autoSaveTimer);
     this.persistAll();
     this.animationClock.stop();
     this.coordinator.shutdown();

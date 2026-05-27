@@ -11,7 +11,7 @@ import { registerIPCHandlers } from './ipc-handlers';
 import { BUILTIN_TOOLS, toolIPC } from '../tools/registry';
 import { PetConfig, ToolPermission } from '../core/types';
 import { initConfig, getConfig } from '../config/defaults';
-import { PersistenceManager } from './persistence';
+import { PersistenceManager, PersistedPetData } from './persistence';
 import { startHttpServer, getPort } from './http-server';
 import { ConfigRuntime } from '../core/config-runtime';
 
@@ -190,6 +190,88 @@ with a personality. Keep responses short (1-3 sentences). Use your tools when he
   // Register built-in tools
   petManager.getToolScheduler().registerAll(BUILTIN_TOOLS);
 
+  // ---- Wire persistence ----
+  // Auto-save pet state on every persist_pet event
+  petManager.on('persist_pet', (data: unknown) => {
+    const { petId, data: petData } = data as { petId: string; data: any };
+    persistence.savePet(petId, petData as PersistedPetData);
+  });
+
+  // Delete from persistence when pet is destroyed
+  petManager.on('pet_destroyed', (data: unknown) => {
+    const { petId } = data as { petId: string };
+    persistence.deletePet(petId);
+    console.log(`[AgentPet] Removed pet from persistence: ${petId}`);
+  });
+
+  // Auto-save on pet creation
+  petManager.on('pet_created', () => {
+    petManager.persistAll();
+  });
+
+  // ---- Restore saved pets or create default ----
+  const savedPets = persistence.getAllPets();
+  const savedPetIds = Object.keys(savedPets);
+
+  if (savedPetIds.length > 0) {
+    console.log(`[AgentPet] Restoring ${savedPetIds.length} saved pet(s): ${savedPetIds.join(', ')}`);
+    for (const petId of savedPetIds) {
+      const saved = savedPets[petId];
+      try {
+        const instance = petManager.restorePet({
+          config: saved.config,
+          state: saved.state,
+          memory: saved.memory,
+          conversation: saved.conversation,
+          agentState: saved.agentState,
+          behaviorState: saved.behaviorState,
+          emotionState: saved.emotionState,
+        });
+
+        // Restore tool permissions if available from config
+        const roleTemplate = ROLE_TEMPLATES[instance.config.role];
+        if (roleTemplate?.tools) {
+          petManager.getToolScheduler().setPetPermissions(
+            instance.config.id,
+            roleTemplate.tools as ToolPermission[],
+          );
+        }
+
+        // Create window for restored pet
+        const win = windowManager.createWindow(instance.config.id, instance.state.position);
+        win.browserWindow.webContents.on('did-finish-load', () => {
+          win.browserWindow.webContents.send('pet:init', getPetInitPayload(instance));
+        });
+        await win.browserWindow.loadFile('dist/renderer/index.html');
+
+        console.log(`[AgentPet] Restored pet: ${instance.config.name} (${instance.config.id})`);
+      } catch (err: any) {
+        console.error(`[AgentPet] Failed to restore pet ${petId}:`, err.message);
+        persistence.deletePet(petId);
+      }
+    }
+  } else {
+    // Create default pet (first run)
+    const defaultPet = petManager.createPet({
+      ...ROLE_TEMPLATES.companion,
+    } as Partial<PetConfig>);
+
+    petManager.getToolScheduler().setPetPermissions(
+      defaultPet.config.id,
+      ROLE_TEMPLATES.companion.tools as ToolPermission[],
+    );
+
+    const win = windowManager.createWindow(defaultPet.config.id, defaultPet.state.position);
+    win.browserWindow.webContents.on('did-finish-load', () => {
+      win.browserWindow.webContents.send('pet:init', getPetInitPayload(defaultPet));
+    });
+    await win.browserWindow.loadFile('dist/renderer/index.html');
+
+    // Persist immediately
+    petManager.persistAll();
+    console.log(`[AgentPet] Created default pet: ${defaultPet.config.name} (${defaultPet.config.id})`);
+  }
+
   // Register IPC handlers
   registerIPCHandlers({ petManager, windowManager, chatWindows, persistence });
 
@@ -198,29 +280,6 @@ with a personality. Keep responses short (1-3 sentences). Use your tools when he
 
   // Create system tray
   createTray();
-
-  // Create default pet
-  const defaultPet = petManager.createPet({
-    ...ROLE_TEMPLATES.companion,
-  } as Partial<PetConfig>);
-
-  // Set tool permissions for the default pet
-  petManager.getToolScheduler().setPetPermissions(
-    defaultPet.config.id,
-    ROLE_TEMPLATES.companion.tools as ToolPermission[],
-  );
-
-  // Create window for the default pet
-  const win = windowManager.createWindow(defaultPet.config.id, defaultPet.state.position);
-
-  // Register listener BEFORE loadFile (did-finish-load fires during loadFile)
-  win.browserWindow.webContents.on('did-finish-load', () => {
-    win.browserWindow.webContents.send('pet:init', getPetInitPayload(defaultPet));
-  });
-
-  await win.browserWindow.loadFile('dist/renderer/index.html');
-
-  console.log(`[AgentPet] Started with pet: ${defaultPet.config.name} (${defaultPet.config.id})`);
 });
 
 // ---- System Tray ----
