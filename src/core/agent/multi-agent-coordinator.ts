@@ -8,7 +8,6 @@ import {
 } from '../types';
 import { AgentBus } from './agent-bus';
 import { AgentEngine } from './agent-engine';
-import { ToolScheduler } from './tool-scheduler';
 
 export type AgentInstance = {
   petId: string;
@@ -159,7 +158,7 @@ export class MultiAgentCoordinator {
 
   private async democraticDecompose(
     instruction: string,
-    context: { userId: string; sessionId: string },
+    _context: { userId: string; sessionId: string },
   ): Promise<Map<string, TaskStep[]>> {
     // Broadcast the instruction; all agents bid
     const onlineAgents = Array.from(this.agents.values()).filter(a => a.online && !a.busy);
