@@ -231,6 +231,7 @@ export function startHttpServer(ctx: HttpServerContext): http.Server {
           pet.conversation.addUserMessage(body.message);
           const response = await pet.agent.converse(pet.conversation.getMessages());
           pet.conversation.addAssistantMessage(response);
+          petManager.persistAll();
           return json(res, { text: response });
         } catch (err: any) {
           return json(res, { text: 'Error: ' + err.message });

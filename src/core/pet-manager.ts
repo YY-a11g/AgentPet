@@ -319,6 +319,7 @@ export class PetManager {
     const response = await instance.agent.converse(instance.conversation.getMessages());
     instance.conversation.addAssistantMessage(response);
     instance.state.stats.messagesSent++;
+    this.persistPetState(instance);
 
     return response;
   }

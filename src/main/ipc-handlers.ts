@@ -66,6 +66,7 @@ export function registerIPCHandlers(ctx: IPCHandlerContext): void {
       pet.conversation.addUserMessage(message);
       const response = await pet.agent.converse(pet.conversation.getMessages());
       pet.conversation.addAssistantMessage(response);
+      petManager.persistAll();
 
       const chatWin = ctx.chatWindows.get(petId);
       if (chatWin && !chatWin.isDestroyed()) {
