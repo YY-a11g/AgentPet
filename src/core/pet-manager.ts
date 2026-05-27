@@ -23,6 +23,7 @@ import { AnimationClock } from './animation/animation-clock';
 import { RendererPool } from './rendering/renderer-pool';
 import { ConversationManager } from './ai/conversation-manager';
 import { LLMProvider, LLMConfig } from './ai/llm-provider';
+import { buildPetConfig, buildInitialState } from './pet-factory';
 
 export type PetInstance = {
   config: PetConfig;
@@ -72,7 +73,7 @@ export class PetManager {
       throw new Error(`Maximum pet count (${this.config.maxPets}) reached.`);
     }
 
-    const config = this.buildPetConfig(overrides);
+    const config = buildPetConfig(overrides, this.pets.size + 1);
     const petId = config.id;
 
     // Memory
@@ -116,7 +117,7 @@ export class PetManager {
     });
 
     // Initial state
-    const state = this.buildInitialState(config);
+    const state = buildInitialState(config);
 
     // Build instance
     const instance: PetInstance = {
@@ -609,73 +610,5 @@ export class PetManager {
       this.destroyPet(petId);
     }
     this.pets.clear();
-  }
-
-  // ---- internal helpers ----
-
-  private buildPetConfig(overrides: Partial<PetConfig>): PetConfig {
-    const defaults: PetConfig = {
-      id: uuidv4(),
-      name: `Pet_${this.pets.size + 1}`,
-      role: 'companion',
-      personality: this.defaultPersonality(),
-      appearance: {
-        modelType: '2d-sprite',
-        modelPath: 'resources/pets/default',
-        scale: 1.0,
-        animations: {},
-      },
-      tools: [],
-    };
-
-    return { ...defaults, ...overrides, id: overrides.id ?? defaults.id };
-  }
-
-  private defaultPersonality(): PersonalityProfile {
-    return {
-      traits: {
-        openness: 0.6,
-        conscientiousness: 0.5,
-        extraversion: 0.7,
-        agreeableness: 0.8,
-        neuroticism: 0.3,
-      },
-      speechStyle: {
-        formality: 0.3,
-        verbosity: 0.5,
-        playfulness: 0.7,
-        empathy: 0.8,
-      },
-      interests: ['chatting', 'helping', 'learning'],
-      boundaries: [],
-    };
-  }
-
-  private buildInitialState(config: PetConfig): PetInstanceState {
-    return {
-      config,
-      agentState: AgentState.Idle,
-      emotion: {
-        current: { joy: 0.6, sadness: 0.05, anger: 0.05, fear: 0.05, surprise: 0.1, trust: 0.6, anticipation: 0.15 },
-        baseline: { joy: 0.6, sadness: 0.05, anger: 0.05, fear: 0.05, surprise: 0.1, trust: 0.6, anticipation: 0.15 },
-        decayRate: 0.02,
-        lastUpdated: Date.now(),
-      },
-      activePlan: null,
-      conversation: [],
-      position: { x: 100, y: 100, width: 200, height: 200 },
-      visible: true,
-      focused: false,
-      fps: 30,
-      createdAt: Date.now(),
-      stats: {
-        tasksCompleted: 0,
-        tasksFailed: 0,
-        messagesSent: 0,
-        interactionsWithUser: 0,
-        interactionsWithPets: 0,
-        uptime: 0,
-      },
-    };
   }
 }
