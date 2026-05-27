@@ -55,7 +55,7 @@ export class RendererPool {
   }
 
   /** Request a WebGL context slot. If none available, suspend least-important renderer. */
-  async requestContext(petId: string, priority: number): Promise<boolean> {
+  async requestContext(petId: string, _priority: number): Promise<boolean> {
     const renderer = this.renderers.get(petId);
     if (!renderer) return false;
     if (!this.usesWebGL(renderer.type)) return true; // 2D canvas doesn't need WebGL

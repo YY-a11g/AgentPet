@@ -35,7 +35,6 @@ let app: any = null;
 let model: any = null;
 let container: HTMLElement | null = null;
 let isRunning: boolean = false;
-let lastModelPath: string = '';
 
 // Store the model's *original* canvas dimensions once after loading.
 // model.getBounds() returns current scaled bounds, so we must NOT use
@@ -122,7 +121,6 @@ export async function initLive2D(
   if (isRunning) destroyLive2D();
 
   container = el;
-  lastModelPath = modelJsonPath;
   const modelUrl = getModelUrl(modelJsonPath);
 
   console.log('[Live2D] Init with URL:', modelUrl, 'size:', width, 'x', height);

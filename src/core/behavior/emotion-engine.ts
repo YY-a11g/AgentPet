@@ -2,7 +2,7 @@
 // Emotion Engine — Plutchik-inspired emotion model with decay
 // ============================================================
 
-import { EmotionVector, EmotionState, DEFAULT_EMOTION, PersonalityTraits } from '../types';
+import { EmotionVector, EmotionState, PersonalityTraits } from '../types';
 import { ConfigRuntime } from '../config-runtime';
 
 export type EmotionEvent = {
@@ -26,7 +26,6 @@ export type EmotionEventType =
 export class EmotionEngine {
   private state: EmotionState;
   private personality: PersonalityTraits;
-  private unsubConfig: () => void;
 
   constructor(personality: PersonalityTraits, initial?: Partial<EmotionVector>) {
     this.personality = personality;
@@ -38,7 +37,7 @@ export class EmotionEngine {
       lastUpdated: Date.now(),
     };
 
-    this.unsubConfig = ConfigRuntime.onChange(() => {
+    ConfigRuntime.onChange(() => {
       this.state.decayRate = ConfigRuntime.get('emotionDecayRate');
       this.state.baseline = this.computeBaseline();
     });

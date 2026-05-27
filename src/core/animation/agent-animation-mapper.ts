@@ -5,7 +5,6 @@
 
 import {
   AgentState, AnimationMapping, EmotionVector, EmotionModifier,
-  AnimationFrame,
 } from '../types';
 import { ConfigRuntime } from '../config-runtime';
 
@@ -23,7 +22,6 @@ export type ActiveAnimation = {
 export class AgentAnimationMapper {
   private mappings: Map<AgentState, AnimationMapping> = new Map();
   private activeQueue: ActiveAnimation[] = [];
-  private currentEmotion: EmotionVector | null = null;
   private toolAnimations: Map<string, { animationName: string; priority: number }> = new Map();
   private unsubConfig: () => void;
 
@@ -66,7 +64,6 @@ export class AgentAnimationMapper {
   }
 
   resolveAnimation(state: AgentState, emotion: EmotionVector, activeTool?: string): ActiveAnimation | null {
-    this.currentEmotion = emotion;
 
     if (state === AgentState.Executing && activeTool) {
       const toolAnim = this.toolAnimations.get(activeTool);
@@ -138,7 +135,7 @@ export class AgentAnimationMapper {
     return anim;
   }
 
-  queueOneShot(name: string, priority: number, duration: number): void {
+  queueOneShot(name: string, priority: number, _duration: number): void {
     this.activeQueue.push({
       name, priority, startTime: performance.now(), blendDuration: 100,
       loop: false, speedMultiplier: 1.0, amplitudeMultiplier: 1.0, intensityMultiplier: 1.0,

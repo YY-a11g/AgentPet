@@ -1,6 +1,5 @@
 // IPC Handlers — bridge between main process and renderer
 import { ipcMain, BrowserWindow, dialog, Notification, Menu } from 'electron';
-import * as path from 'path';
 import * as fs from 'fs';
 import { PetManager } from '../core/pet-manager';
 import { WindowManager } from './window-manager';
@@ -59,7 +58,7 @@ export function registerIPCHandlers(ctx: IPCHandlerContext): void {
     return petManager.converse(petId, message);
   });
 
-  ipcMain.handle('chat:send', async (event, petId: string, message: string) => {
+  ipcMain.handle('chat:send', async (_event, petId: string, message: string) => {
     const pet = petManager.getPet(petId);
     if (!pet) return { text: 'Pet not found' };
 

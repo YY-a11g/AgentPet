@@ -23,7 +23,7 @@ export const fileSearchTool: ToolDefinition = {
     },
     required: ['query'],
   },
-  handler: async (params: Record<string, unknown>, context: ToolContext): Promise<ToolResult> => {
+  handler: async (params: Record<string, unknown>, _context: ToolContext): Promise<ToolResult> => {
     try {
       const query = params.query as string;
       const directory = (params.directory as string) || process.env.HOME || process.env.USERPROFILE || '.';
@@ -72,7 +72,7 @@ export const webSearchTool: ToolDefinition = {
     },
     required: ['query'],
   },
-  handler: async (params: Record<string, unknown>, context: ToolContext): Promise<ToolResult> => {
+  handler: async (params: Record<string, unknown>, _context: ToolContext): Promise<ToolResult> => {
     try {
       const query = encodeURIComponent(params.query as string);
       const maxResults = (params.maxResults as number) || 5;
@@ -181,7 +181,7 @@ export const systemMonitorTool: ToolDefinition = {
     },
     required: [],
   },
-  handler: async (params: Record<string, unknown>, context: ToolContext): Promise<ToolResult> => {
+  handler: async (params: Record<string, unknown>, _context: ToolContext): Promise<ToolResult> => {
     try {
       const metric = (params.metric as string) || 'all';
       const os = await import('os');
@@ -245,7 +245,7 @@ export const sendNotificationTool: ToolDefinition = {
     },
     required: ['title', 'body'],
   },
-  handler: async (params: Record<string, unknown>, context: ToolContext): Promise<ToolResult> => {
+  handler: async (params: Record<string, unknown>, _context: ToolContext): Promise<ToolResult> => {
     try {
       const title = params.title as string;
       const body = params.body as string;
@@ -281,7 +281,7 @@ export const openApplicationTool: ToolDefinition = {
     },
     required: ['appPath'],
   },
-  handler: async (params: Record<string, unknown>, context: ToolContext): Promise<ToolResult> => {
+  handler: async (params: Record<string, unknown>, _context: ToolContext): Promise<ToolResult> => {
     try {
       const appPath = params.appPath as string;
       const args = (params.arguments as string) || '';

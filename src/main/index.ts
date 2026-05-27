@@ -2,7 +2,7 @@
 // Electron Main Process — entry point
 // ============================================================
 
-import { app, BrowserWindow, Tray, Menu, nativeImage, screen, protocol, shell } from 'electron';
+import { app, BrowserWindow, Tray, Menu, nativeImage, protocol, shell } from 'electron';
 import * as path from 'path';
 import * as fs from 'fs';
 import { PetManager } from '../core/pet-manager';
@@ -10,7 +10,7 @@ import { WindowManager } from './window-manager';
 import { registerIPCHandlers } from './ipc-handlers';
 import { BUILTIN_TOOLS, toolIPC } from '../tools/registry';
 import { PetConfig, ToolPermission } from '../core/types';
-import { initConfig, getConfig } from '../config/defaults';
+import { initConfig } from '../config/defaults';
 import { PersistenceManager, PersistedPetData } from './persistence';
 import { startHttpServer, getPort } from './http-server';
 import { ConfigRuntime } from '../core/config-runtime';

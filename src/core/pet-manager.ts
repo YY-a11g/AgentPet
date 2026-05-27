@@ -6,14 +6,13 @@
 
 import { v4 as uuidv4 } from 'uuid';
 import {
-  PetConfig, PetInstanceState, PetRole, PersonalityProfile,
-  PersonalityTraits, SpeechStyle, AppearanceConfig, ModelType,
-  AgentState, WindowPosition, PetStats, EmotionVector,
+  PetConfig, PetInstanceState, PetRole,
+  AgentState, WindowPosition,
   CoordinationStrategy, AgentMessage,
 } from './types';
 import { AgentEngine, type AgentEventType } from './agent/agent-engine';
 import { ToolScheduler } from './agent/tool-scheduler';
-import { MultiAgentCoordinator, AgentInstance } from './agent/multi-agent-coordinator';
+import { MultiAgentCoordinator } from './agent/multi-agent-coordinator';
 import { AgentBus } from './agent/agent-bus';
 import { MemorySystem, SharedMemoryPool } from './memory/memory-system';
 import { BehaviorDecisionEngine } from './behavior/behavior-decision';
@@ -22,7 +21,7 @@ import { AgentAnimationMapper } from './animation/agent-animation-mapper';
 import { AnimationClock } from './animation/animation-clock';
 import { RendererPool } from './rendering/renderer-pool';
 import { ConversationManager } from './ai/conversation-manager';
-import { LLMProvider, LLMConfig } from './ai/llm-provider';
+import { LLMConfig } from './ai/llm-provider';
 import { buildPetConfig, buildInitialState } from './pet-factory';
 
 export type PetInstance = {
@@ -83,7 +82,7 @@ export class PetManager {
     const petId = config.id;
 
     // Memory
-    const memory = new MemorySystem(petId);
+    const memory = new MemorySystem();
 
     // Conversation
     const conversation = new ConversationManager({
@@ -521,7 +520,7 @@ export class PetManager {
     if (cfg.baseUrl !== undefined) this.config.defaultLLM.baseUrl = cfg.baseUrl;
 
     // Update all existing pet agents with new LLM config
-    for (const [petId, instance] of this.pets) {
+    for (const [, instance] of this.pets) {
       instance.agent.updateLLMConfig(this.config.defaultLLM);
     }
   }

@@ -3,7 +3,7 @@
 // to produce behavioral outputs (animations, expressions, actions)
 // ============================================================
 
-import { AgentState, EmotionVector, PersonalityProfile, PetConfig } from '../types';
+import { AgentState, PetConfig } from '../types';
 import { FiniteStateMachine } from './fsm';
 import { EmotionEngine, EmotionEvent } from './emotion-engine';
 import { ConfigRuntime, BehaviorActionDef, IdleActionRule } from '../config-runtime';
@@ -185,7 +185,7 @@ export class BehaviorDecisionEngine {
     this.buildContext();
   }
 
-  shouldSocialInteract(otherPetState: AgentState, distance: number): boolean {
+  shouldSocialInteract(_otherPetState: AgentState, distance: number): boolean {
     if (distance > ConfigRuntime.get('socialProximityPx')) return false;
     if (this.fsm.state !== AgentState.Idle) return false;
     const p = this.config.personality.traits;

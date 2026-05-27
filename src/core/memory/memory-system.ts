@@ -18,10 +18,8 @@ export class MemorySystem {
   private shortTerm: MemoryEntry[] = [];    // ring buffer, limited size
   private longTerm: SharedMemoryEntry[] = [];  // persistent, filtered by importance
   private maxShortTerm: number;
-  private petId: string;
 
-  constructor(petId: string, maxShortTerm: number = 50) {
-    this.petId = petId;
+  constructor(maxShortTerm: number = 50) {
     this.maxShortTerm = maxShortTerm;
   }
 

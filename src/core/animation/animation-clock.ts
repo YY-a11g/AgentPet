@@ -20,7 +20,6 @@ export class AnimationClock {
   private rafId: number | null = null;
   private lastTick: number = 0;
   private running: boolean = false;
-  private targetInterval: number = 1000 / 60;  // base 60fps tick
 
   // ---- registration ----
 

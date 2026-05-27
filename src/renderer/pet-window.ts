@@ -5,7 +5,6 @@
 export {};
 
 const { ipcRenderer } = require('electron');
-const { AgentState } = require('../core/types');
 const path = require('path');
 
 // Load Live2D renderer (pixi-live2d-display patched for CJS compatibility)
@@ -291,7 +290,6 @@ function validateMouseConfig(): void {
     if (colonIdx >= 0) {
       // Direct Group:Index — validate group exists and index is in range
       const group = motionName.substring(0, colonIdx);
-      const index = parseInt(motionName.substring(colonIdx + 1), 10);
       const idx = available.indexOf(group);
       if (idx === -1) {
         console.log('[PetWindow] Resetting', key, 'config: group', JSON.stringify(group), 'not in new model');
