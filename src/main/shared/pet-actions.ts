@@ -76,6 +76,7 @@ export function openChatWindow(
   }
 
   const petColor = getPetColorHex(pet.config.role);
+  const preloadPath = path.resolve(__dirname, '..', 'preload-chat.js');
   const chatWin = new BrowserWindow({
     width: 380,
     height: 520,
@@ -84,8 +85,9 @@ export function openChatWindow(
     minimizable: true,
     alwaysOnTop: true,
     webPreferences: {
-      nodeIntegration: true,
-      contextIsolation: false,
+      preload: preloadPath,
+      nodeIntegration: false,
+      contextIsolation: true,
     },
   });
 

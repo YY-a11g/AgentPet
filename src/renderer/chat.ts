@@ -1,7 +1,18 @@
-// Chat window logic
-export {}; // Make this a module to avoid global scope conflicts
+// Chat window logic — uses preload API (contextIsolation safe)
+export {};
 
-const { ipcRenderer } = require('electron');
+declare global {
+  interface Window {
+    chatAPI: {
+      onInit: (cb: (data: { petId: string; petName: string; petColor: string }) => void) => void;
+      onResponse: (cb: (data: { text: string }) => void) => void;
+      onError: (cb: (data: { text: string }) => void) => void;
+      send: (petId: string, message: string) => Promise<{ text: string }>;
+    };
+  }
+}
+
+const api = window.chatAPI;
 
 // ---- State ----
 let petId: string = '';
@@ -16,7 +27,7 @@ const sendBtn = document.getElementById('send-btn') as HTMLButtonElement;
 const statusEl = document.getElementById('pet-status')!;
 
 // ---- Init ----
-ipcRenderer.on('chat:init', (_event: any, data: { petId: string; petName: string; petColor: string }) => {
+api.onInit((data) => {
   petId = data.petId;
   petName = data.petName;
   petColor = data.petColor;
@@ -26,8 +37,7 @@ ipcRenderer.on('chat:init', (_event: any, data: { petId: string; petName: string
   (document.getElementById('pet-avatar') as HTMLElement).style.background = petColor;
   (document.getElementById('pet-avatar') as HTMLElement).textContent = petName[0] || '宠';
 
-  // Update existing pet avatar elements
-  document.querySelectorAll('.pet-avatar-bg').forEach(el => {
+  document.querySelectorAll('.pet-avatar-bg').forEach((el) => {
     (el as HTMLElement).style.background = petColor;
   });
   document.documentElement.style.setProperty('--pet-color', petColor);
@@ -36,8 +46,7 @@ ipcRenderer.on('chat:init', (_event: any, data: { petId: string; petName: string
   inputEl.focus();
 });
 
-// Receive messages from the pet
-ipcRenderer.on('chat:response', (_event: any, data: { text: string }) => {
+api.onResponse((data) => {
   removeTypingIndicator();
   isThinking = false;
   updateSendButton();
@@ -45,7 +54,7 @@ ipcRenderer.on('chat:response', (_event: any, data: { text: string }) => {
   addMessage('pet', data.text);
 });
 
-ipcRenderer.on('chat:error', (_event: any, data: { text: string }) => {
+api.onError((data) => {
   removeTypingIndicator();
   isThinking = false;
   updateSendButton();
@@ -63,7 +72,7 @@ function sendMessage(): void {
   setThinking(true);
   statusEl.textContent = '思考中...';
 
-  ipcRenderer.invoke('chat:send', petId, text).catch((err: Error) => {
+  api.send(petId, text).catch((err: Error) => {
     removeTypingIndicator();
     isThinking = false;
     updateSendButton();
@@ -80,7 +89,7 @@ function addMessage(role: 'user' | 'pet', text: string): void {
   const avatar = document.createElement('div');
   avatar.className = `msg-avatar ${role}-avatar`;
   avatar.style.background = role === 'user' ? '#42a5f5' : petColor;
-  avatar.textContent = role === 'user' ? '我' : (petName[0] || '宠');
+  avatar.textContent = role === 'user' ? '我' : petName[0] || '宠';
   row.appendChild(avatar);
 
   const wrapper = document.createElement('div');
@@ -148,7 +157,6 @@ inputEl.addEventListener('keydown', (e: KeyboardEvent) => {
   }
 });
 
-// ---- Button events ----
 sendBtn.addEventListener('click', sendMessage);
 
 const clearBtn = document.getElementById('clear-btn');
