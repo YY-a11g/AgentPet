@@ -353,6 +353,7 @@ export class PetManager {
     const pet = this.pets.get(petId);
     if (pet) {
       pet.config.appearance.modelPath = modelPath;
+      this.persistPetState(pet);
     }
   }
 
