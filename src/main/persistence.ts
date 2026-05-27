@@ -1,9 +1,12 @@
-// Data Persistence Layer
-// Pet data → Pet/<petId>.json files (one per pet, stored in project folder)
-// App config → electron-store (preferences, runtime config, shared memory)
+// Data Persistence Layer — all data stored as JSON files under Pet/
+//
+// Pet/
+//   <petId>.json          ← one file per pet (config, state, memory, conversation, etc.)
+//   preferences.json      ← user preferences (LLM provider, model, API key, etc.)
+//   runtime-config.json   ← runtime behavior config (mouse interactions, motion descriptions)
+//   shared-memory.json    ← shared memory pool across all pets
 import * as path from 'path';
 import * as fs from 'fs';
-import Store from 'electron-store';
 import { PetConfig, PetInstanceState } from '../core/types';
 
 export type PersistedPetData = {
@@ -54,96 +57,56 @@ const DEFAULT_PREFERENCES: UserPreferences = {
   theme: 'light',
 };
 
-// ---- Determine Pet directory (project-root/Pet/) ----
+// ---- Resolve Pet/ directory (project root) ----
 function getPetDir(): string {
-  // __dirname = dist/main, so ../../ = project root
   const base = path.resolve(__dirname, '..', '..');
   const petDir = path.join(base, 'Pet');
-  if (!fs.existsSync(petDir)) {
-    fs.mkdirSync(petDir, { recursive: true });
-  }
+  ensureDir(petDir);
   return petDir;
 }
 
-type AppConfig = {
-  sharedMemory: Array<any>;
-  userPreferences: UserPreferences;
-  runtimeConfig?: Record<string, unknown>;
-  lastSaved: string;
-  version: string;
-};
+function ensureDir(dir: string): void {
+  if (!fs.existsSync(dir)) {
+    fs.mkdirSync(dir, { recursive: true });
+  }
+}
+
+function readJson<T>(filePath: string, fallback: T): T {
+  if (!fs.existsSync(filePath)) return fallback;
+  try {
+    return JSON.parse(fs.readFileSync(filePath, 'utf8'));
+  } catch {
+    return fallback;
+  }
+}
+
+function writeJson(filePath: string, data: unknown): void {
+  fs.writeFileSync(filePath, JSON.stringify(data, null, 2), 'utf8');
+}
 
 export class PersistenceManager {
-  private store: Store<AppConfig>;
-
-  constructor() {
-    this.store = new Store<AppConfig>({
-      name: 'agentpet-config',
-      defaults: {
-        sharedMemory: [],
-        userPreferences: DEFAULT_PREFERENCES,
-        lastSaved: new Date().toISOString(),
-        version: '1.0.0',
-      },
-    });
-  }
-
-  // ---- migration from old electron-store to Pet/ files ----
-
-  /** Migrate pet data from old electron-store (single JSON) to Pet/<id>.json files. */
-  migrateFromOldStore(): number {
-    const oldStore = new Store<{ pets?: Record<string, PersistedPetData> }>({
-      name: 'agentpet-data',
-    });
-    const oldPets = oldStore.get('pets');
-    if (!oldPets || Object.keys(oldPets).length === 0) return 0;
-
-    let count = 0;
-    for (const [petId, data] of Object.entries(oldPets)) {
-      // Only migrate if the file doesn't already exist
-      const petDir = getPetDir();
-      const filePath = path.join(petDir, `${petId}.json`);
-      if (!fs.existsSync(filePath)) {
-        this.savePet(petId, data);
-        count++;
-      }
-    }
-    // Don't clear old store — user may still need it
-    return count;
-  }
-
-  // ---- pet data (file-based, Pet/<petId>.json) ----
+  // ---- pet data (Pet/<petId>.json) ----
 
   savePet(petId: string, data: PersistedPetData): void {
-    const petDir = getPetDir();
-    const filePath = path.join(petDir, `${petId}.json`);
-    fs.writeFileSync(filePath, JSON.stringify(data, null, 2), 'utf8');
+    const filePath = path.join(getPetDir(), `${petId}.json`);
+    writeJson(filePath, data);
   }
 
   loadPet(petId: string): PersistedPetData | null {
-    const petDir = getPetDir();
-    const filePath = path.join(petDir, `${petId}.json`);
-    if (!fs.existsSync(filePath)) return null;
-    try {
-      return JSON.parse(fs.readFileSync(filePath, 'utf8'));
-    } catch {
-      return null;
-    }
+    const filePath = path.join(getPetDir(), `${petId}.json`);
+    return readJson<PersistedPetData | null>(filePath, null);
   }
 
   deletePet(petId: string): void {
-    const petDir = getPetDir();
-    const filePath = path.join(petDir, `${petId}.json`);
-    if (fs.existsSync(filePath)) {
-      fs.unlinkSync(filePath);
-    }
+    const filePath = path.join(getPetDir(), `${petId}.json`);
+    if (fs.existsSync(filePath)) fs.unlinkSync(filePath);
   }
 
   getAllPetIds(): string[] {
     const petDir = getPetDir();
     if (!fs.existsSync(petDir)) return [];
     return fs.readdirSync(petDir)
-      .filter(f => f.endsWith('.json'))
+      .filter(f => f.endsWith('.json') && !f.startsWith('_') && f !== 'preferences.json' && f !== 'runtime-config.json' && f !== 'shared-memory.json')
       .map(f => f.replace('.json', ''));
   }
 
@@ -156,41 +119,85 @@ export class PersistenceManager {
     return result;
   }
 
-  getPetDir(): string {
-    return getPetDir();
-  }
-
-  // ---- shared memory (electron-store) ----
+  // ---- shared memory (Pet/shared-memory.json) ----
 
   saveSharedMemory(data: Array<any>): void {
-    this.store.set('sharedMemory', data);
-    this.updateTimestamp();
+    writeJson(path.join(getPetDir(), 'shared-memory.json'), data);
   }
 
   loadSharedMemory(): Array<any> {
-    return this.store.get('sharedMemory');
+    return readJson<Array<any>>(path.join(getPetDir(), 'shared-memory.json'), []);
   }
 
-  // ---- user preferences (electron-store) ----
+  // ---- user preferences (Pet/preferences.json) ----
 
   savePreferences(prefs: Partial<UserPreferences>): void {
-    const current = this.store.get('userPreferences');
-    this.store.set('userPreferences', { ...current, ...prefs });
+    const current = this.loadPreferences();
+    const merged = { ...current, ...prefs };
+    writeJson(path.join(getPetDir(), 'preferences.json'), merged);
   }
 
   loadPreferences(): UserPreferences {
-    return this.store.get('userPreferences');
+    return readJson<UserPreferences>(
+      path.join(getPetDir(), 'preferences.json'),
+      DEFAULT_PREFERENCES,
+    );
   }
 
-  // ---- runtime config (electron-store) ----
+  // ---- runtime config (Pet/runtime-config.json) ----
 
   saveRuntimeConfig(data: Record<string, unknown>): void {
-    this.store.set('runtimeConfig', data);
-    this.updateTimestamp();
+    writeJson(path.join(getPetDir(), 'runtime-config.json'), data);
   }
 
   loadRuntimeConfig(): Record<string, unknown> | null {
-    return this.store.get('runtimeConfig') || null;
+    return readJson<Record<string, unknown> | null>(
+      path.join(getPetDir(), 'runtime-config.json'),
+      null,
+    );
+  }
+
+  // ---- migration from old electron-store to Pet/ files ----
+
+  migrateFromOldStore(): number {
+    try {
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const Store = require('electron-store');
+      // eslint-disable-next-line @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access
+      const oldStore = new (Store.default || Store)({ name: 'agentpet-data' }) as any;
+      const oldPets = oldStore.get('pets') as Record<string, any> | undefined;
+      let count = 0;
+
+      if (oldPets) {
+        const petDir = getPetDir();
+        for (const [petId, data] of Object.entries(oldPets)) {
+          const filePath = path.join(petDir, `${petId}.json`);
+          if (!fs.existsSync(filePath)) {
+            this.savePet(petId, data as PersistedPetData);
+            count++;
+          }
+        }
+      }
+
+      // Migrate preferences if not already saved
+      const prefsPath = path.join(getPetDir(), 'preferences.json');
+      if (!fs.existsSync(prefsPath)) {
+        const oldPrefs = oldStore.get('userPreferences');
+        if (oldPrefs) this.savePreferences(oldPrefs);
+      }
+
+      // Migrate runtime config
+      const rcPath = path.join(getPetDir(), 'runtime-config.json');
+      if (!fs.existsSync(rcPath)) {
+        const oldRc = oldStore.get('runtimeConfig');
+        if (oldRc) this.saveRuntimeConfig(oldRc);
+      }
+
+      return count;
+    } catch {
+      // electron-store not installed or no old data
+      return 0;
+    }
   }
 
   // ---- full export/import ----
@@ -201,8 +208,8 @@ export class PersistenceManager {
       sharedMemory: this.loadSharedMemory(),
       userPreferences: this.loadPreferences(),
       runtimeConfig: this.loadRuntimeConfig() || undefined,
-      lastSaved: this.store.get('lastSaved'),
-      version: this.store.get('version'),
+      lastSaved: new Date().toISOString(),
+      version: '1.0.0',
     };
   }
 
@@ -210,19 +217,14 @@ export class PersistenceManager {
     for (const [petId, petData] of Object.entries(data.pets)) {
       this.savePet(petId, petData);
     }
-    this.saveSharedMemory(data.sharedMemory);
+    if (data.sharedMemory) this.saveSharedMemory(data.sharedMemory);
     this.savePreferences(data.userPreferences);
     if (data.runtimeConfig) this.saveRuntimeConfig(data.runtimeConfig);
   }
 
   // ---- maintenance ----
 
-  private updateTimestamp(): void {
-    this.store.set('lastSaved', new Date().toISOString());
-  }
-
   clearAll(): void {
-    // Remove all pet files
     const petDir = getPetDir();
     if (fs.existsSync(petDir)) {
       const files = fs.readdirSync(petDir);
@@ -232,7 +234,6 @@ export class PersistenceManager {
         }
       }
     }
-    this.store.clear();
   }
 
   getStorePath(): string {
