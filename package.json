@@ -6,7 +6,7 @@
   "author": "AgentPet Team",
   "license": "MIT",
   "scripts": {
-    "build": "tsc && node -e \"const fs=require('fs'),p=require('path');['index.html','chat.html','control-panel.html'].forEach(f=>fs.copyFileSync(p.join('src/renderer',f),p.join('dist/renderer',f)));['live2dcubismcore.min.js'].forEach(f=>fs.copyFileSync(p.join('src/renderer',f),p.join('dist/renderer',f))); fs.mkdirSync(p.join('dist/renderer','vendor'),{recursive:true}); ['pixi.min.js','cubism4.min.js'].forEach(f=>fs.copyFileSync(p.join('src/renderer','vendor',f),p.join('dist/renderer','vendor',f)));\"",
+    "build": "tsc && node -e \"const fs=require('fs'),p=require('path');['index.html','chat.html','control-panel.html'].forEach(f=>fs.copyFileSync(p.join('src/renderer',f),p.join('dist/renderer',f)));['live2dcubismcore.min.js'].forEach(f=>fs.copyFileSync(p.join('src/renderer',f),p.join('dist/renderer',f))); fs.copyFileSync(p.join('src/renderer','chat.ts'),p.join('dist/renderer','chat.js')); fs.mkdirSync(p.join('dist/renderer','vendor'),{recursive:true}); ['pixi.min.js','cubism4.min.js'].forEach(f=>fs.copyFileSync(p.join('src/renderer','vendor',f),p.join('dist/renderer','vendor',f)));\"",
     "build:watch": "tsc --watch",
     "start": "electron .",
     "dev": "concurrently \"tsc --watch\" \"electron .\"",

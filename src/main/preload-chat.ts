@@ -13,6 +13,6 @@ contextBridge.exposeInMainWorld('chatAPI', {
     ipcRenderer.on('chat:error', (_event: any, data: any) => callback(data));
   },
   send: (petId: string, message: string) => {
-    ipcRenderer.invoke('chat:send', petId, message);
+    return ipcRenderer.invoke('chat:send', petId, message);
   },
 });
