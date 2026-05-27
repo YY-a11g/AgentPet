@@ -1,0 +1,54 @@
+{
+  "name": "agentpet",
+  "version": "1.0.0",
+  "description": "2D/3D/Live2D Multi-modal Desktop Pet Agent",
+  "main": "dist/main/index.js",
+  "author": "AgentPet Team",
+  "license": "MIT",
+  "scripts": {
+    "build": "tsc && node -e \"const fs=require('fs'),p=require('path');['index.html','chat.html','control-panel.html'].forEach(f=>fs.copyFileSync(p.join('src/renderer',f),p.join('dist/renderer',f)));['live2dcubismcore.min.js'].forEach(f=>fs.copyFileSync(p.join('src/renderer',f),p.join('dist/renderer',f))); fs.mkdirSync(p.join('dist/renderer','vendor'),{recursive:true}); ['pixi.min.js','cubism4.min.js'].forEach(f=>fs.copyFileSync(p.join('src/renderer','vendor',f),p.join('dist/renderer','vendor',f)));\"",
+    "build:watch": "tsc --watch",
+    "start": "electron .",
+    "dev": "concurrently \"tsc --watch\" \"electron .\"",
+    "pack": "electron-builder --dir",
+    "dist": "electron-builder",
+    "lint": "eslint src --ext .ts",
+    "test": "jest"
+  },
+  "dependencies": {
+    "electron-store": "^8.1.0",
+    "openai": "^4.20.0",
+    "pixi-live2d-display": "^0.5.0-beta",
+    "pixi.js": "^7.4.3",
+    "uuid": "^9.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^20.10.0",
+    "@types/uuid": "^9.0.0",
+    "concurrently": "^8.2.0",
+    "cross-env": "^10.1.0",
+    "electron": "^33.4.0",
+    "electron-builder": "^24.9.0",
+    "typescript": "^5.9.3"
+  },
+  "build": {
+    "appId": "com.agentpet.desktop",
+    "productName": "AgentPet",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "dist/**/*",
+      "resources/**/*"
+    ],
+    "win": {
+      "target": "nsis"
+    },
+    "mac": {
+      "target": "dmg"
+    },
+    "linux": {
+      "target": "AppImage"
+    }
+  }
+}

@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AgentPet</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    html, body {
+      width: 100%; height: 100%; overflow: hidden;
+      background: transparent; user-select: none;
+      -webkit-app-region: no-drag;
+    }
+    #pixi-container {
+      width: 100%; height: 100%;
+      cursor: grab;
+    }
+    #pixi-container:active { cursor: grabbing; }
+    #pixi-container canvas {
+      display: block;
+    }
+    #bubble {
+      position: absolute; top: -50px; left: 50%; transform: translateX(-50%);
+      background: rgba(255,255,255,0.92); border-radius: 12px;
+      padding: 6px 12px; font-size: 13px;
+      font-family: 'Segoe UI', system-ui, sans-serif; color: #333;
+      white-space: nowrap; max-width: 220px; overflow: hidden; text-overflow: ellipsis;
+      pointer-events: none; opacity: 0; transition: opacity 0.25s;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.15);
+      z-index: 10;
+    }
+    #bubble.visible { opacity: 1; }
+    #bubble::after {
+      content: ''; position: absolute; bottom: -6px; left: 50%; transform: translateX(-50%);
+      width: 0; height: 0;
+      border-left: 6px solid transparent; border-right: 6px solid transparent;
+      border-top: 6px solid rgba(255,255,255,0.92);
+    }
+  </style>
+</head>
+<body>
+  <div id="bubble"></div>
+  <div id="pixi-container"></div>
+
+  <!-- ============================================================
+  Live2D stack (EchoBot-main approach):
+  1. pixi.min.js          → window.PIXI (WebGL renderer)
+  2. live2dcubismcore.min.js → window.Live2DCubismCore (Cubism 4 WASM)
+  3. cubism4.min.js       → window.PIXI.live2d.Live2DModel
+  All loaded via <script> so they share the same window global scope.
+  ============================================================ -->
+  <script src="./vendor/pixi.min.js"></script>
+  <script src="./live2dcubismcore.min.js"></script>
+  <script src="./vendor/cubism4.min.js"></script>
+
+  <script>
+    try {
+      require('./pet-window.js');
+    } catch(e) {
+      console.error('pet-window FAILED:', e.message, e.stack);
+      document.body.innerHTML = '<pre style="background:rgba(0,0,0,0.9);color:red;padding:10px;font:11px monospace;">'
+        + 'PET-WINDOW LOAD ERROR:\n' + e.message + '\n' + (e.stack || '') + '</pre>';
+    }
+  </script>
+</body>
+</html>

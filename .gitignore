@@ -1,0 +1,38 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+release/
+
+# Source maps
+*.js.map
+*.d.ts.map
+
+# Large binary assets (Live2D models)
+live2d_model/
+
+# External projects (not part of AgentPet)
+EchoBot-main/
+CubismSdkForWeb-5-r.5/
+
+# Environment & secrets
+.env
+.env.*
+*.env
+
+# IDE
+.vscode/
+.idea/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# TypeScript incremental
+*.tsbuildinfo
+
+# Logs
+*.log
+npm-debug.log*
+node_modules

@@ -1,0 +1,21 @@
+// Core module barrel exports
+export { PetManager } from './pet-manager';
+export type { PetInstance, PetManagerConfig } from './pet-manager';
+export { AgentEngine } from './agent/agent-engine';
+export type { AgentEventType, AgentEventListener } from './agent/agent-engine';
+export { ToolScheduler } from './agent/tool-scheduler';
+export { MultiAgentCoordinator } from './agent/multi-agent-coordinator';
+export type { AgentInstance } from './agent/multi-agent-coordinator';
+export { AgentBus } from './agent/agent-bus';
+export { FiniteStateMachine } from './behavior/fsm';
+export { EmotionEngine } from './behavior/emotion-engine';
+export type { EmotionEvent, EmotionEventType } from './behavior/emotion-engine';
+export { BehaviorDecisionEngine } from './behavior/behavior-decision';
+export { MemorySystem, SharedMemoryPool } from './memory/memory-system';
+export { AgentAnimationMapper } from './animation/agent-animation-mapper';
+export { AnimationClock } from './animation/animation-clock';
+export { RendererPool } from './rendering/renderer-pool';
+export type { BaseRenderer } from './rendering/renderer-pool';
+export { LLMProvider } from './ai/llm-provider';
+export type { LLMConfig, LLMMessage, LLMResponse } from './ai/llm-provider';
+export { ConversationManager } from './ai/conversation-manager';
