@@ -29,7 +29,11 @@
     "cross-env": "^10.1.0",
     "electron": "^33.4.0",
     "electron-builder": "^24.9.0",
-    "typescript": "^5.9.3"
+    "eslint": "^10.4.0",
+    "eslint-plugin-prettier": "^5.5.5",
+    "prettier": "^3.8.3",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.60.0"
   },
   "build": {
     "appId": "com.agentpet.desktop",
