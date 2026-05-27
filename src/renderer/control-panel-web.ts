@@ -291,7 +291,7 @@ function formatChatTime(ts: number): string {
   return (d.getMonth() + 1) + '/' + d.getDate();
 }
 
-function selectChatContact(petId: string) {
+async function selectChatContact(petId: string) {
   activeChatPetId = petId;
   const pet = pets.find(p => p.petId === petId);
   if (!pet) return;
@@ -304,7 +304,16 @@ function selectChatContact(petId: string) {
   document.getElementById('chat-dialog-content')!.style.display = 'flex';
   document.getElementById('chat-dialog-header')!.textContent = pet.name + ' (' + pet.role + ')';
 
-  // Render existing messages
+  // Load shared history from server
+  try {
+    const serverMsgs = await api('GET', '/api/pets/' + encodeURIComponent(petId) + '/chat/history');
+    if (serverMsgs && serverMsgs.length > 0) {
+      const entries = serverMsgs.map((m: any) => ({ role: m.role, text: m.content, time: m.timestamp }));
+      chatHistory.set(petId, entries);
+    }
+  } catch (_) { /* ignore */ }
+
+  // Render messages
   const msgs = chatHistory.get(petId) || [];
   const msgEl = document.getElementById('chat-dialog-messages')!;
   if (msgs.length === 0) {

@@ -64,10 +64,10 @@ export function registerIPCHandlers(ctx: IPCHandlerContext): void {
     if (!pet) return { text: 'Pet not found' };
 
     try {
-      const response = await pet.agent.converse([
-        { id: 'sys', role: 'system', content: '', timestamp: Date.now() },
-        { id: 'usr', role: 'user', content: message, timestamp: Date.now() },
-      ]);
+      pet.conversation.addUserMessage(message);
+      const response = await pet.agent.converse(pet.conversation.getMessages());
+      pet.conversation.addAssistantMessage(response);
+
       const chatWin = ctx.chatWindows.get(petId);
       if (chatWin && !chatWin.isDestroyed()) {
         chatWin.webContents.send('chat:response', { text: response });
@@ -80,6 +80,12 @@ export function registerIPCHandlers(ctx: IPCHandlerContext): void {
       }
       return { text: 'Error: ' + err.message };
     }
+  });
+
+  ipcMain.handle('chat:history', async (_event, petId: string) => {
+    const pet = petManager.getPet(petId);
+    if (!pet) return [];
+    return pet.conversation.getMessages();
   });
 
   ipcMain.handle('chat:open', async (_event, petId: string) => {

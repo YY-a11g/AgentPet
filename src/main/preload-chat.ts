@@ -15,4 +15,7 @@ contextBridge.exposeInMainWorld('chatAPI', {
   send: (petId: string, message: string) => {
     return ipcRenderer.invoke('chat:send', petId, message);
   },
+  getHistory: (petId: string) => {
+    return ipcRenderer.invoke('chat:history', petId);
+  },
 });

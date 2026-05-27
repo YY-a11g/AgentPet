@@ -110,6 +110,7 @@ function matchRoute(method: string, url: string): RegExpMatchArray | null {
     ['POST',   '/api/pets/:id/resize',              /^\/api\/pets\/([^\/]+)\/resize$/],
     ['POST',   '/api/pets/:id/focus',               /^\/api\/pets\/([^\/]+)\/focus$/],
     ['POST',   '/api/pets/:id/chat',                /^\/api\/pets\/([^\/]+)\/chat$/],
+    ['GET',    '/api/pets/:id/chat/history',         /^\/api\/pets\/([^\/]+)\/chat\/history$/],
     ['POST',   '/api/layout/row',                   /^\/api\/layout\/row$/],
     ['POST',   '/api/layout/aggregate',             /^\/api\/layout\/aggregate$/],
     ['POST',   '/api/layout/scatter',               /^\/api\/layout\/scatter$/],
@@ -227,14 +228,19 @@ export function startHttpServer(ctx: HttpServerContext): http.Server {
         const pet = petManager.getPet(petId);
         if (!pet) return json(res, { error: 'Pet not found' }, 404);
         try {
-          const response = await pet.agent.converse([
-            { id: 'sys', role: 'system', content: '', timestamp: Date.now() },
-            { id: 'usr', role: 'user', content: body.message, timestamp: Date.now() },
-          ]);
+          pet.conversation.addUserMessage(body.message);
+          const response = await pet.agent.converse(pet.conversation.getMessages());
+          pet.conversation.addAssistantMessage(response);
           return json(res, { text: response });
         } catch (err: any) {
           return json(res, { text: 'Error: ' + err.message });
         }
+      }
+
+      if (req.method === 'GET' && url.pathname.endsWith('/chat/history')) {
+        const pet = petManager.getPet(petId);
+        if (!pet) return json(res, { error: 'Pet not found' }, 404);
+        return json(res, pet.conversation.getMessages());
       }
 
       // ---- Layout ----

@@ -38,6 +38,18 @@
     document.documentElement.style.setProperty('--pet-color', petColor);
     sendBtn.style.background = petColor;
 
+    // Load existing conversation history
+    api.getHistory(petId).then(function (msgs) {
+      if (msgs && msgs.length > 0) {
+        messagesEl.innerHTML = '';
+        msgs.forEach(function (m) {
+          if (m.role === 'user' || m.role === 'assistant') {
+            addMessage(m.role, m.content);
+          }
+        });
+      }
+    });
+
     inputEl.focus();
   });
 
