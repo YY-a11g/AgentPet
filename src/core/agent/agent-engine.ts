@@ -4,7 +4,7 @@
 
 import {
   AgentState, TaskPlan, TaskStep, TaskStatus, TaskResult,
-  ToolDefinition, ToolResult, ChatMessage, PetConfig,
+  ToolDefinition, ChatMessage, PetConfig,
 } from '../types';
 import { ToolScheduler } from './tool-scheduler';
 import { MemorySystem } from '../memory/memory-system';
@@ -33,8 +33,6 @@ export class AgentEngine {
   private state: AgentState = AgentState.Idle;
   private abortController: AbortController | null = null;
 
-  /** Maximum steps before requiring replanning */
-  private maxStepsBeforeReflection = 10;
   /** Maximum total retries across all steps */
   private maxTotalRetries = 5;
 
@@ -362,7 +360,7 @@ Step: ${step.description}`;
   private async reflectAndReplan(
     plan: TaskPlan,
     failedStep: TaskStep,
-    history: ChatMessage[],
+    _history: ChatMessage[],
   ): Promise<boolean> {
     this.emit('reflection', { plan, failedStep });
 
