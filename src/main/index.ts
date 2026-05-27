@@ -147,6 +147,10 @@ app.whenReady().then(async () => {
 
   // Initialize persistence and load saved LLM preferences
   persistence = new PersistenceManager();
+  const migrated = persistence.migrateFromOldStore();
+  if (migrated > 0) {
+    console.log(`[AgentPet] Migrated ${migrated} pet(s) from old electron-store to Pet/ folder`);
+  }
   const savedPrefs = persistence.loadPreferences();
   const llmConfig = {
     provider: (savedPrefs.llmProvider || config.llm.provider) as any,

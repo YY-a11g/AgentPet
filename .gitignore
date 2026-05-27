@@ -12,6 +12,9 @@ release/
 # Large binary assets (Live2D models)
 live2d_model/
 
+# Pet data (personal conversations, API keys)
+Pet/
+
 # External projects (not part of AgentPet)
 EchoBot-main/
 CubismSdkForWeb-5-r.5/

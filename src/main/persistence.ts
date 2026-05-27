@@ -1,7 +1,8 @@
-// ============================================================
-// Data Persistence Layer — uses electron-store for disk persistence
-// ============================================================
-
+// Data Persistence Layer
+// Pet data → Pet/<petId>.json files (one per pet, stored in project folder)
+// App config → electron-store (preferences, runtime config, shared memory)
+import * as path from 'path';
+import * as fs from 'fs';
 import Store from 'electron-store';
 import { PetConfig, PetInstanceState } from '../core/types';
 
@@ -53,14 +54,32 @@ const DEFAULT_PREFERENCES: UserPreferences = {
   theme: 'light',
 };
 
+// ---- Determine Pet directory (project-root/Pet/) ----
+function getPetDir(): string {
+  // __dirname = dist/main, so ../../ = project root
+  const base = path.resolve(__dirname, '..', '..');
+  const petDir = path.join(base, 'Pet');
+  if (!fs.existsSync(petDir)) {
+    fs.mkdirSync(petDir, { recursive: true });
+  }
+  return petDir;
+}
+
+type AppConfig = {
+  sharedMemory: Array<any>;
+  userPreferences: UserPreferences;
+  runtimeConfig?: Record<string, unknown>;
+  lastSaved: string;
+  version: string;
+};
+
 export class PersistenceManager {
-  private store: Store<PersistedData>;
+  private store: Store<AppConfig>;
 
   constructor() {
-    this.store = new Store<PersistedData>({
-      name: 'agentpet-data',
+    this.store = new Store<AppConfig>({
+      name: 'agentpet-config',
       defaults: {
-        pets: {},
         sharedMemory: [],
         userPreferences: DEFAULT_PREFERENCES,
         lastSaved: new Date().toISOString(),
@@ -69,36 +88,79 @@ export class PersistenceManager {
     });
   }
 
-  // ---- pet data ----
+  // ---- migration from old electron-store to Pet/ files ----
+
+  /** Migrate pet data from old electron-store (single JSON) to Pet/<id>.json files. */
+  migrateFromOldStore(): number {
+    const oldStore = new Store<{ pets?: Record<string, PersistedPetData> }>({
+      name: 'agentpet-data',
+    });
+    const oldPets = oldStore.get('pets');
+    if (!oldPets || Object.keys(oldPets).length === 0) return 0;
+
+    let count = 0;
+    for (const [petId, data] of Object.entries(oldPets)) {
+      // Only migrate if the file doesn't already exist
+      const petDir = getPetDir();
+      const filePath = path.join(petDir, `${petId}.json`);
+      if (!fs.existsSync(filePath)) {
+        this.savePet(petId, data);
+        count++;
+      }
+    }
+    // Don't clear old store — user may still need it
+    return count;
+  }
+
+  // ---- pet data (file-based, Pet/<petId>.json) ----
 
   savePet(petId: string, data: PersistedPetData): void {
-    const pets = this.store.get('pets');
-    pets[petId] = data;
-    this.store.set('pets', pets);
-    this.updateTimestamp();
+    const petDir = getPetDir();
+    const filePath = path.join(petDir, `${petId}.json`);
+    fs.writeFileSync(filePath, JSON.stringify(data, null, 2), 'utf8');
   }
 
   loadPet(petId: string): PersistedPetData | null {
-    const pets = this.store.get('pets');
-    return pets[petId] || null;
+    const petDir = getPetDir();
+    const filePath = path.join(petDir, `${petId}.json`);
+    if (!fs.existsSync(filePath)) return null;
+    try {
+      return JSON.parse(fs.readFileSync(filePath, 'utf8'));
+    } catch {
+      return null;
+    }
   }
 
   deletePet(petId: string): void {
-    const pets = this.store.get('pets');
-    delete pets[petId];
-    this.store.set('pets', pets);
-    this.updateTimestamp();
+    const petDir = getPetDir();
+    const filePath = path.join(petDir, `${petId}.json`);
+    if (fs.existsSync(filePath)) {
+      fs.unlinkSync(filePath);
+    }
   }
 
   getAllPetIds(): string[] {
-    return Object.keys(this.store.get('pets'));
+    const petDir = getPetDir();
+    if (!fs.existsSync(petDir)) return [];
+    return fs.readdirSync(petDir)
+      .filter(f => f.endsWith('.json'))
+      .map(f => f.replace('.json', ''));
   }
 
   getAllPets(): Record<string, PersistedPetData> {
-    return this.store.get('pets');
+    const result: Record<string, PersistedPetData> = {};
+    for (const petId of this.getAllPetIds()) {
+      const data = this.loadPet(petId);
+      if (data) result[petId] = data;
+    }
+    return result;
   }
 
-  // ---- shared memory ----
+  getPetDir(): string {
+    return getPetDir();
+  }
+
+  // ---- shared memory (electron-store) ----
 
   saveSharedMemory(data: Array<any>): void {
     this.store.set('sharedMemory', data);
@@ -109,7 +171,7 @@ export class PersistenceManager {
     return this.store.get('sharedMemory');
   }
 
-  // ---- user preferences ----
+  // ---- user preferences (electron-store) ----
 
   savePreferences(prefs: Partial<UserPreferences>): void {
     const current = this.store.get('userPreferences');
@@ -120,7 +182,7 @@ export class PersistenceManager {
     return this.store.get('userPreferences');
   }
 
-  // ---- runtime config ----
+  // ---- runtime config (electron-store) ----
 
   saveRuntimeConfig(data: Record<string, unknown>): void {
     this.store.set('runtimeConfig', data);
@@ -134,11 +196,23 @@ export class PersistenceManager {
   // ---- full export/import ----
 
   exportAll(): PersistedData {
-    return this.store.store;
+    return {
+      pets: this.getAllPets(),
+      sharedMemory: this.loadSharedMemory(),
+      userPreferences: this.loadPreferences(),
+      runtimeConfig: this.loadRuntimeConfig() || undefined,
+      lastSaved: this.store.get('lastSaved'),
+      version: this.store.get('version'),
+    };
   }
 
   importAll(data: PersistedData): void {
-    this.store.set(data);
+    for (const [petId, petData] of Object.entries(data.pets)) {
+      this.savePet(petId, petData);
+    }
+    this.saveSharedMemory(data.sharedMemory);
+    this.savePreferences(data.userPreferences);
+    if (data.runtimeConfig) this.saveRuntimeConfig(data.runtimeConfig);
   }
 
   // ---- maintenance ----
@@ -148,10 +222,20 @@ export class PersistenceManager {
   }
 
   clearAll(): void {
+    // Remove all pet files
+    const petDir = getPetDir();
+    if (fs.existsSync(petDir)) {
+      const files = fs.readdirSync(petDir);
+      for (const f of files) {
+        if (f.endsWith('.json')) {
+          fs.unlinkSync(path.join(petDir, f));
+        }
+      }
+    }
     this.store.clear();
   }
 
   getStorePath(): string {
-    return this.store.path;
+    return getPetDir();
   }
 }
