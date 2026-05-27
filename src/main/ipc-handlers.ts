@@ -11,7 +11,6 @@ import { ConfigRuntime } from '../core/config-runtime';
 import {
   createPetWithWindow, clonePetWithWindow, destroyPetWithWindow,
   petListSummary, openChatWindow, scanModels, resolveModelPath,
-  syncLayoutToWindows,
 } from './shared/pet-actions';
 
 export type IPCHandlerContext = {
@@ -152,27 +151,8 @@ export function registerIPCHandlers(ctx: IPCHandlerContext): void {
     return { success: true };
   });
 
-  // ---- Layout ----
-
-  ipcMain.handle('layout:row', async () => {
-    petManager.arrangeRow(20);
-    syncLayoutToWindows(petManager, windowManager);
-    return { success: true };
-  });
-
-  ipcMain.handle('layout:aggregate', async (_event, cx: number, cy: number) => {
-    petManager.arrangeAggregate(cx, cy);
-    syncLayoutToWindows(petManager, windowManager);
-    return { success: true };
-  });
-
-  ipcMain.handle('layout:scatter', async () => {
-    petManager.arrangeScatter(1920, 1080);
-    syncLayoutToWindows(petManager, windowManager);
-    return { success: true };
-  });
-
   // ---- Coordination ----
+
 
   ipcMain.handle('coordinator:strategy', async (_event, strategy: CoordinationStrategy) => {
     petManager.setCoordinationStrategy(strategy);

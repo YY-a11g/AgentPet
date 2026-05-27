@@ -9,7 +9,7 @@ import { CoordinationStrategy, PetConfig } from '../core/types';
 import { ConfigRuntime } from '../core/config-runtime';
 import {
   createPetWithWindow, destroyPetWithWindow, petListSummary,
-  scanModels, resolveModelPath, getModelDir, syncLayoutToWindows,
+  scanModels, resolveModelPath, getModelDir,
 } from './shared/pet-actions';
 
 export type HttpServerContext = {
@@ -111,9 +111,6 @@ function matchRoute(method: string, url: string): RegExpMatchArray | null {
     ['POST',   '/api/pets/:id/focus',               /^\/api\/pets\/([^\/]+)\/focus$/],
     ['POST',   '/api/pets/:id/chat',                /^\/api\/pets\/([^\/]+)\/chat$/],
     ['GET',    '/api/pets/:id/chat/history',         /^\/api\/pets\/([^\/]+)\/chat\/history$/],
-    ['POST',   '/api/layout/row',                   /^\/api\/layout\/row$/],
-    ['POST',   '/api/layout/aggregate',             /^\/api\/layout\/aggregate$/],
-    ['POST',   '/api/layout/scatter',               /^\/api\/layout\/scatter$/],
     ['GET',    '/api/models',                       /^\/api\/models$/],
     ['GET',    '/api/config/llm',                   /^\/api\/config\/llm$/],
     ['POST',   '/api/config/llm',                   /^\/api\/config\/llm$/],
@@ -242,26 +239,6 @@ export function startHttpServer(ctx: HttpServerContext): http.Server {
         const pet = petManager.getPet(petId);
         if (!pet) return json(res, { error: 'Pet not found' }, 404);
         return json(res, pet.conversation.getMessages());
-      }
-
-      // ---- Layout ----
-      if (req.method === 'POST' && url.pathname === '/api/layout/row') {
-        petManager.arrangeRow(20);
-        syncLayoutToWindows(petManager, windowManager);
-        return json(res, { success: true });
-      }
-
-      if (req.method === 'POST' && url.pathname === '/api/layout/aggregate') {
-        const body = await readBody(req);
-        petManager.arrangeAggregate(body.cx || 500, body.cy || 300);
-        syncLayoutToWindows(petManager, windowManager);
-        return json(res, { success: true });
-      }
-
-      if (req.method === 'POST' && url.pathname === '/api/layout/scatter') {
-        petManager.arrangeScatter(1920, 1080);
-        syncLayoutToWindows(petManager, windowManager);
-        return json(res, { success: true });
       }
 
       // ---- Models ----

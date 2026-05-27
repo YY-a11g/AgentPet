@@ -375,15 +375,6 @@ function createTray(): void {
     },
     { type: 'separator' },
     {
-      label: '布局',
-      submenu: [
-        { label: '横向排列', click: () => petManager.arrangeRow(20) },
-        { label: '聚合模式', click: () => petManager.arrangeAggregate(500, 300) },
-        { label: '散布模式', click: () => petManager.arrangeScatter(1920, 1080) },
-      ],
-    },
-    { type: 'separator' },
-    {
       label: '协调策略',
       submenu: [
         { label: '中央协调 (Central)', click: () => petManager.setCoordinationStrategy('central' as any) },

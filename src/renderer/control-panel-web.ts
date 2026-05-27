@@ -160,11 +160,6 @@ async function focusPet(petId: string) {
   await api('POST', '/api/pets/' + encodeURIComponent(petId) + '/focus');
 }
 
-async function layout(type: string) {
-  if (type === 'row') await api('POST', '/api/layout/row');
-  else if (type === 'aggregate') await api('POST', '/api/layout/aggregate', { cx: 500, cy: 300 });
-  else if (type === 'scatter') await api('POST', '/api/layout/scatter');
-}
 
 // ============================================================
 // Appearance — size

@@ -149,17 +149,6 @@ export function getModelDir(): string {
   return MODEL_DIR;
 }
 
-// ---- Layout sync ----
-
-export function syncLayoutToWindows(
-  petManager: PetManager,
-  windowManager: WindowManager,
-): void {
-  for (const pet of petManager.getAllPets()) {
-    windowManager.moveWindow(pet.config.id, pet.state.position.x, pet.state.position.y);
-  }
-}
-
 // ---- Color ----
 
 function getPetColorHex(role: string): string {

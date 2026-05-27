@@ -440,48 +440,6 @@ export class PetManager {
     return Math.sqrt((cxB - cxA) ** 2 + (cyB - cyA) ** 2);
   }
 
-  // ---- layout management ----
-
-  /** Arrange pets in a horizontal row */
-  arrangeRow(spacing: number = 20): void {
-    let x = 100;
-    const y = 100;
-    for (const [, instance] of this.pets) {
-      instance.state.position = { x, y, width: 200, height: 200 };
-      x += 200 + spacing;
-    }
-  }
-
-  /** Gather all pets around a center point (aggregate mode) */
-  arrangeAggregate(centerX: number, centerY: number): void {
-    const count = this.pets.size;
-    if (count === 0) return;
-
-    const radius = 150;
-    let index = 0;
-    for (const [, instance] of this.pets) {
-      const angle = (2 * Math.PI * index) / count;
-      instance.state.position = {
-        x: centerX + Math.cos(angle) * radius,
-        y: centerY + Math.sin(angle) * radius,
-        width: 200,
-        height: 200,
-      };
-      index++;
-    }
-  }
-
-  /** Scatter pets randomly across the screen */
-  arrangeScatter(screenWidth: number, screenHeight: number): void {
-    for (const [, instance] of this.pets) {
-      instance.state.position = {
-        x: Math.random() * (screenWidth - 250) + 50,
-        y: Math.random() * (screenHeight - 250) + 50,
-        width: 200,
-        height: 200,
-      };
-    }
-  }
 
   // ---- coordination configuration ----
 
