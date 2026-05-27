@@ -20,7 +20,6 @@ export type HttpServerContext = {
 
 const PORT = parseInt(process.env.AGENTPET_PORT || '9527', 10);
 const STATIC_DIR = path.resolve(__dirname, '..', 'renderer');
-const MODEL_DIR = path.resolve(__dirname, '..', '..', 'live2d_model');
 
 const MIME: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',

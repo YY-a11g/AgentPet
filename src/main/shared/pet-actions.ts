@@ -7,7 +7,7 @@ import type { WindowManager } from '../window-manager';
 import type { PetConfig } from '../../core/types';
 import { ConfigRuntime } from '../../core/config-runtime';
 
-const MODEL_DIR = path.resolve(__dirname, '..', '..', 'live2d_model');
+const MODEL_DIR = path.resolve(__dirname, '..', '..', '..', 'live2d_model');
 
 export async function createPetWithWindow(
   petManager: PetManager,
