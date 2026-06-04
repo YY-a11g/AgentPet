@@ -105,7 +105,7 @@ function fitModelToSize(viewW: number, viewH: number): void {
   if (!model) return;
   const s = Math.min(viewW / nativeWidth, viewH / nativeHeight) * 0.82;
   model.scale.set(s);
-  model.position.set(viewW * 0.5, viewH * 0.5);
+  model.position.set(viewW * 0.36, viewH * 0.5);
 }
 
 // ============================================================

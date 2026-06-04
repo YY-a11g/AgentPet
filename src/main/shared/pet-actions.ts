@@ -8,6 +8,7 @@ import type { PetConfig } from '../../core/types';
 import { ConfigRuntime } from '../../core/config-runtime';
 
 const MODEL_DIR = path.resolve(__dirname, '..', '..', '..', 'live2d_model');
+const VRM_MODEL_DIR = path.resolve(__dirname, '..', '..', '..', 'vrm_model');
 
 export async function createPetWithWindow(
   petManager: PetManager,
@@ -108,44 +109,153 @@ export function openChatWindow(
   chatWin.loadFile('dist/renderer/chat.html');
 }
 
-// ---- Live2D model scanning ----
+// ---- Model scanning (Live2D + VRM) ----
 
-export type ModelEntry = { name: string; path: string };
+export type ModelEntry = { name: string; path: string; modelType: string };
 
 export function scanModels(): ModelEntry[] {
-  if (!fs.existsSync(MODEL_DIR)) return [];
-
   const results: ModelEntry[] = [];
-  const entries = fs.readdirSync(MODEL_DIR, { withFileTypes: true });
 
-  for (const entry of entries) {
-    if (!entry.isDirectory()) continue;
-    const dirPath = path.join(MODEL_DIR, entry.name);
-    const rtPath = path.join(dirPath, 'runtime');
-    const searchDir = fs.existsSync(rtPath) ? rtPath : dirPath;
+  // Live2D models (*.model3.json in live2d_model/)
+  if (fs.existsSync(MODEL_DIR)) {
+    const entries = fs.readdirSync(MODEL_DIR, { withFileTypes: true });
+    for (const entry of entries) {
+      if (!entry.isDirectory()) continue;
+      const dirPath = path.join(MODEL_DIR, entry.name);
+      const rtPath = path.join(dirPath, 'runtime');
+      const searchDir = fs.existsSync(rtPath) ? rtPath : dirPath;
+      try {
+        for (const f of fs.readdirSync(searchDir)) {
+          if (f.endsWith('.model3.json')) {
+            const modelPath = path.join(searchDir, f);
+            const relative = path.relative(MODEL_DIR, modelPath).replace(/\\/g, '/');
+            results.push({
+              name: entry.name.replace(/_/g, ' ') + ' (' + f.replace('.model3.json', '') + ')',
+              path: relative,
+              modelType: 'live2d-cubism',
+            });
+          }
+        }
+      } catch (_) {
+        /* skip unreadable dirs */
+      }
+    }
+  }
+
+  // VRM models — scan per-character folders and top-level .vrm files
+  if (fs.existsSync(VRM_MODEL_DIR)) {
     try {
-      for (const f of fs.readdirSync(searchDir)) {
-        if (f.endsWith('.model3.json')) {
-          const modelPath = path.join(searchDir, f);
-          const relative = path.relative(MODEL_DIR, modelPath).replace(/\\/g, '/');
+      const entries = fs.readdirSync(VRM_MODEL_DIR, { withFileTypes: true });
+      for (const entry of entries) {
+        if (entry.name === 'shared') continue; // shared animations, not a model
+        if (entry.isDirectory()) {
+          // Per-character folder: look for .vrm files inside
+          const dirPath = path.join(VRM_MODEL_DIR, entry.name);
+          try {
+            for (const f of fs.readdirSync(dirPath)) {
+              if (f.toLowerCase().endsWith('.vrm')) {
+                const modelPath = path.join(dirPath, f);
+                const relative = path.relative(VRM_MODEL_DIR, modelPath).replace(/\\/g, '/');
+                results.push({
+                  name: entry.name.replace(/_/g, ' '),
+                  path: relative,
+                  modelType: '3d-vrm',
+                });
+              }
+            }
+          } catch (_) { /* skip unreadable dir */ }
+        } else if (entry.name.toLowerCase().endsWith('.vrm')) {
+          // Top-level .vrm file (legacy)
+          const modelPath = path.join(VRM_MODEL_DIR, entry.name);
+          const relative = path.relative(VRM_MODEL_DIR, modelPath).replace(/\\/g, '/');
           results.push({
-            name: entry.name.replace(/_/g, ' ') + ' (' + f.replace('.model3.json', '') + ')',
+            name: entry.name.replace('.vrm', '').replace(/_/g, ' '),
             path: relative,
+            modelType: '3d-vrm',
           });
         }
       }
     } catch (_) {
-      /* skip unreadable dirs */
+      /* skip unreadable dir */
     }
   }
+
   return results;
 }
 
-export function resolveModelPath(relativePath: string): string {
+// ---- Animation scanning (.vrma files) ----
+
+export type AnimationEntry = {
+  name: string;       // display name, e.g. "idle_standing"
+  path: string;       // relative path, e.g. "shared/idle_standing.vrma"
+  source: 'shared' | 'model';  // where the animation lives
+};
+
+/**
+ * Scan for .vrma animations available to a specific model.
+ * Searches the model's own directory first, then the shared directory.
+ */
+export function scanAnimations(modelRelativePath: string): AnimationEntry[] {
+  const results: AnimationEntry[] = [];
+
+  // Determine the model's directory
+  const modelDir = path.dirname(path.resolve(VRM_MODEL_DIR, modelRelativePath));
+
+  // Helper: scan a directory and push .vrma files
+  function pushFromDir(dir: string, source: 'shared' | 'model'): void {
+    if (!fs.existsSync(dir)) return;
+    try {
+      for (const f of fs.readdirSync(dir)) {
+        if (f.toLowerCase().endsWith('.vrma')) {
+          const full = path.join(dir, f);
+          const relative = source === 'shared'
+            ? path.join('shared', f).replace(/\\/g, '/')
+            : path.relative(VRM_MODEL_DIR, full).replace(/\\/g, '/');
+          results.push({
+            name: f.replace(/\.vrma$/i, '').replace(/_/g, ' '),
+            path: relative,
+            source,
+          });
+        }
+      }
+    } catch (_) { /* skip unreadable */ }
+  }
+
+  // Scan shared directory
+  pushFromDir(path.join(VRM_MODEL_DIR, 'shared'), 'shared');
+
+  // Scan model directory (if different from shared)
+  if (modelDir !== path.join(VRM_MODEL_DIR, 'shared')) {
+    pushFromDir(modelDir, 'model');
+  }
+
+  return results;
+}
+
+export function resolveModelPath(relativePath: string, modelType?: string): string {
+  // Auto-detect from path: .vrm file, directory containing .vrm, or Live2D
+  if (modelType === '3d-vrm' || relativePath.toLowerCase().endsWith('.vrm')) {
+    return path.resolve(VRM_MODEL_DIR, relativePath);
+  }
+  if (modelType === 'live2d-cubism' || relativePath.endsWith('.model3.json')) {
+    return path.resolve(MODEL_DIR, relativePath);
+  }
+  // Could be a directory — check if it contains .vrm files
+  try {
+    const fullPath = path.resolve(VRM_MODEL_DIR, relativePath);
+    if (fs.statSync(fullPath).isDirectory()) {
+      const entries = fs.readdirSync(fullPath);
+      if (entries.some((f: string) => f.toLowerCase().endsWith('.vrm'))) {
+        return fullPath;
+      }
+    }
+  } catch (_) { /* fall through */ }
+  // Default: resolve to Live2D directory
   return path.resolve(MODEL_DIR, relativePath);
 }
 
-export function getModelDir(): string {
+export function getModelDir(modelType?: string): string {
+  if (modelType === '3d-vrm') return VRM_MODEL_DIR;
   return MODEL_DIR;
 }
 

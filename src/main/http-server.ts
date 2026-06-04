@@ -9,7 +9,7 @@ import { CoordinationStrategy, PetConfig } from '../core/types';
 import { ConfigRuntime } from '../core/config-runtime';
 import {
   createPetWithWindow, destroyPetWithWindow, petListSummary,
-  scanModels, resolveModelPath, getModelDir,
+  scanModels, scanAnimations, resolveModelPath, getModelDir,
 } from './shared/pet-actions';
 
 export type HttpServerContext = {
@@ -123,6 +123,8 @@ function matchRoute(method: string, url: string): RegExpMatchArray | null {
     ['GET',    '/api/config/motion-descriptions',    /^\/api\/config\/motion-descriptions$/],
     ['POST',   '/api/config/motion-descriptions',    /^\/api\/config\/motion-descriptions$/],
     ['GET',    '/api/pets/:id/motions',             /^\/api\/pets\/([^\/]+)\/motions$/],
+    ['POST',   '/api/pets/:id/anim-config',         /^\/api\/pets\/([^\/]+)\/anim-config$/],
+    ['GET',    '/api/animations',                   /^\/api\/animations$/],
   ];
 
   for (const [rmethod, , regex] of routes) {
@@ -179,12 +181,36 @@ export function startHttpServer(ctx: HttpServerContext): http.Server {
       }
 
       // ---- Pet Actions ----
+      if (req.method === 'POST' && url.pathname.endsWith('/anim-config')) {
+        const body = await readBody(req);
+        const pet = petManager.getPet(petId);
+        if (!pet) return json(res, { error: 'Pet not found' }, 404);
+        if (body.idleAnimation !== undefined) {
+          pet.config.appearance.idleAnimation = body.idleAnimation;
+        }
+        if (body.animations !== undefined) {
+          pet.config.appearance.animations = body.animations;
+        }
+        petManager.persistPetState(pet);
+        // Notify renderer to reload animations
+        const win = windowManager.getWindow(petId);
+        if (win && !win.browserWindow.isDestroyed()) {
+          win.browserWindow.webContents.send('pet:animConfig', {
+            idleAnimation: pet.config.appearance.idleAnimation,
+            animations: pet.config.appearance.animations,
+          });
+        }
+        return json(res, { success: true });
+      }
+
       if (req.method === 'POST' && url.pathname.endsWith('/model')) {
         const body = await readBody(req);
         const win = windowManager.getWindow(petId);
         if (!win || win.browserWindow.isDestroyed()) return json(res, { error: 'Pet window not found' }, 404);
-        const fullPath = resolveModelPath(body.path);
-        if (!fs.existsSync(fullPath)) return json(res, { error: 'Model file not found' }, 404);
+        console.log('[HTTP] Switching model — input:', JSON.stringify(body));
+        const fullPath = resolveModelPath(body.path, body.modelType);
+        console.log('[HTTP] Resolved path:', fullPath, '| exists:', fs.existsSync(fullPath));
+        if (!fs.existsSync(fullPath)) return json(res, { error: 'Model file not found: ' + fullPath }, 404);
         petManager.updatePetModelPath(petId, fullPath);
         win.browserWindow.webContents.send('pet:switchModel', fullPath);
         return json(res, { success: true });
@@ -229,6 +255,13 @@ export function startHttpServer(ctx: HttpServerContext): http.Server {
           const response = await pet.agent.converse(pet.conversation.getMessages());
           pet.conversation.addAssistantMessage(response);
           petManager.persistAll();
+
+          // Show speech bubble on the pet window
+          const win = windowManager.getWindow(petId);
+          if (win && !win.browserWindow.isDestroyed()) {
+            win.browserWindow.webContents.send('pet:showChatBubble', { text: response });
+          }
+
           return json(res, { text: response });
         } catch (err: any) {
           return json(res, { text: 'Error: ' + err.message });
@@ -244,6 +277,11 @@ export function startHttpServer(ctx: HttpServerContext): http.Server {
       // ---- Models ----
       if (req.method === 'GET' && url.pathname === '/api/models') {
         return json(res, scanModels());
+      }
+
+      if (req.method === 'GET' && url.pathname === '/api/animations') {
+        const modelPath = url.searchParams.get('model') || '';
+        return json(res, scanAnimations(modelPath));
       }
 
       // ---- Config ----
@@ -348,6 +386,8 @@ export function startHttpServer(ctx: HttpServerContext): http.Server {
       }
 
       json(res, { error: 'Unknown route' }, 404);
+
+      // ---- Model Motions ----
     } catch (err: any) {
       console.error('[AgentPet HTTP]', err);
       json(res, { error: err.message }, 500);

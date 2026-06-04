@@ -67,10 +67,18 @@ export function registerIPCHandlers(ctx: IPCHandlerContext): void {
       pet.conversation.addAssistantMessage(response);
       petManager.persistAll();
 
+      // Send response to chat window
       const chatWin = ctx.chatWindows.get(petId);
       if (chatWin && !chatWin.isDestroyed()) {
         chatWin.webContents.send('chat:response', { text: response });
       }
+
+      // Show speech bubble on the pet window
+      const petWin = windowManager.getWindow(petId);
+      if (petWin && !petWin.browserWindow.isDestroyed()) {
+        petWin.browserWindow.webContents.send('pet:showChatBubble', { text: response });
+      }
+
       return { text: response };
     } catch (err: any) {
       const chatWin = ctx.chatWindows.get(petId);

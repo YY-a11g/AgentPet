@@ -16,11 +16,36 @@ try {
   console.error('[PetWindow] Live2D module failed:', err.message);
 }
 
+// Load VRM renderer (Three.js + @pixiv/three-vrm)
+let vrm: any = null;
+try {
+  vrm = require('./vrm-renderer');
+  console.log('[PetWindow] VRM module loaded');
+} catch (err: any) {
+  console.error('[PetWindow] VRM module failed:', err.message);
+}
+
+// Load bubble manager
+let BubbleManager: any = null;
+let bubbles: any = null;
+try {
+  BubbleManager = require('./bubble.js').BubbleManager;
+} catch (err: any) {
+  console.error('[PetWindow] BubbleManager module failed:', err.message);
+}
+
 // ---- State ----
 let petId: string = '';
 let petConfig: any = null;
 let agentState: string = 'idle';
 let modelPath: string = '';
+let modelType: string = 'live2d-cubism';  // 'live2d-cubism' | '3d-vrm' | '2d-sprite'
+
+// ---- Renderer dispatch ----
+function activeRenderer(): any {
+  if (modelType === '3d-vrm' && vrm) return vrm;
+  return live2d;
+}
 
 // ---- Mouse interaction config (runtime-configurable) ----
 // These are fallback defaults — normally overridden by pet:init IPC.
@@ -31,7 +56,6 @@ let mouseConfig: any = {
 };
 
 // ---- DOM ----
-const bubble = document.getElementById('bubble')!;
 const container = document.getElementById('pixi-container')!;
 
 // ---- Drag state ----
@@ -41,6 +65,14 @@ let dragStartScreenY = 0;
 let dragStartWinX = 0;
 let dragStartWinY = 0;
 let hasMoved = false;
+
+// ---- Camera orbit state (middle-button drag on 3D models) ----
+let isOrbiting = false;
+let orbitPrevX = 0;
+let orbitPrevY = 0;
+let isPanning = false;
+let panPrevX = 0;
+let panPrevY = 0;
 
 // ---- Resize (ResizeObserver — more reliable than 'resize' event) ----
 let _resizeObserver: ResizeObserver | null = null;
@@ -56,8 +88,10 @@ function setupResizeObserver(): void {
     for (const entry of entries) {
       const w = Math.floor(entry.contentRect.width);
       const h = Math.floor(entry.contentRect.height);
-      if (w > 0 && h > 0 && live2d) {
-        live2d.resizeLive2D(w, h);
+      if (w > 0 && h > 0) {
+        const r = activeRenderer();
+        if (r?.resizeLive2D) r.resizeLive2D(w, h);
+        else if (r?.resizeVRM) r.resizeVRM(w, h);
       }
     }
   });
@@ -66,9 +100,22 @@ function setupResizeObserver(): void {
 
 // ---- Mouse events (attach to window for full coverage) ----
 window.addEventListener('mousemove', (e: MouseEvent) => {
-  // Pass mouse position for Live2D eye tracking and drag follow
-  if (live2d && live2d.updateMouseTracking) {
-    live2d.updateMouseTracking(e.clientX, e.clientY, window.innerWidth, window.innerHeight);
+  // Pass mouse position for Live2D/VRM eye tracking and drag follow
+  const r = activeRenderer();
+  if (r?.updateMouseTracking) {
+    r.updateMouseTracking(e.clientX, e.clientY, window.innerWidth, window.innerHeight);
+  }
+
+  if (isOrbiting && r?.orbitCamera) {
+    r.orbitCamera(e.clientX - orbitPrevX, e.clientY - orbitPrevY);
+    orbitPrevX = e.clientX;
+    orbitPrevY = e.clientY;
+  }
+
+  if (isPanning && r?.panCamera) {
+    r.panCamera(e.clientX - panPrevX, e.clientY - panPrevY, window.innerHeight);
+    panPrevX = e.clientX;
+    panPrevY = e.clientY;
   }
 
   if (isDragging) {
@@ -90,6 +137,21 @@ window.addEventListener('mousedown', async (e: MouseEvent) => {
       ipcRenderer.send('show-pet-context-menu', petId, { x: e.clientX, y: e.clientY });
     } else {
       handleMouseAction(mouseConfig.rightClick);
+    }
+    return;
+  }
+
+  // Middle-click: orbit (or pan with Shift held) for 3D models
+  if (e.button === 1) {
+    e.preventDefault();
+    if (e.shiftKey) {
+      isPanning = true;
+      panPrevX = e.clientX;
+      panPrevY = e.clientY;
+    } else {
+      isOrbiting = true;
+      orbitPrevX = e.clientX;
+      orbitPrevY = e.clientY;
     }
     return;
   }
@@ -120,23 +182,25 @@ function handleMouseAction(action: any): void {
   console.log('[PetWindow] handleMouseAction:', JSON.stringify(action));
   switch (action.type) {
     case 'motion':
-      if (action.motionName && live2d) {
+      if (action.motionName) {
         ipcRenderer.send('log', '[PetWindow] motion → ' + action.motionName);
-        // Defer via setTimeout to avoid conflict with PIXI's synchronous
-        // event processing. Single-click already has a 380ms timer delay;
-        // double-click and right-click fire immediately during mouseup/mousedown
-        // and would otherwise race with PIXI's internal event handling.
         const motion = action.motionName;
-        setTimeout(() => { if (live2d) live2d.playStateMotion(motion); }, 0);
+        setTimeout(() => {
+          const r = activeRenderer();
+          if (r?.playStateMotion) r.playStateMotion(motion);
+        }, 0);
       }
       break;
     case 'chat':
       ipcRenderer.invoke('chat:open', petId);
       break;
     case 'contextMenu':
-      if (live2d && action.motionName) {
+      if (action.motionName) {
         const motion = action.motionName;
-        setTimeout(() => { if (live2d) live2d.playStateMotion(motion); }, 0);
+        setTimeout(() => {
+          const r = activeRenderer();
+          if (r?.playStateMotion) r.playStateMotion(motion);
+        }, 0);
       }
       break;
     case 'none':
@@ -155,6 +219,12 @@ const CLICK_DELAY = 380; // ms window for double-click detection
 window.addEventListener('mouseup', (e: MouseEvent) => {
   isDragging = false;
   setTimeout(() => { _isDraggingForResize = false; }, 200);
+
+  if (e.button === 1) {
+    isOrbiting = false;
+    isPanning = false;
+    return;
+  }
 
   // Only count left-button releases without dragging as clicks
   if (e.button !== 0 || hasMoved) return;
@@ -183,6 +253,8 @@ window.addEventListener('mouseup', (e: MouseEvent) => {
 
 window.addEventListener('mouseleave', () => {
   isDragging = false;
+  isOrbiting = false;
+  isPanning = false;
   setTimeout(() => { _isDraggingForResize = false; }, 200);
 });
 
@@ -192,6 +264,14 @@ window.addEventListener('contextmenu', (e: MouseEvent) => {
   e.preventDefault();
 });
 
+// ---- Mouse wheel zoom (3D models only) ----
+window.addEventListener('wheel', (e: WheelEvent) => {
+  if (modelType === '3d-vrm' && vrm?.zoomCamera) {
+    e.preventDefault();
+    vrm.zoomCamera(e.deltaY);
+  }
+}, { passive: false });
+
 window.addEventListener('keydown', (e: KeyboardEvent) => {
   if (e.key === 'Escape') isDragging = false;
 });
@@ -200,6 +280,15 @@ window.addEventListener('keydown', (e: KeyboardEvent) => {
 ipcRenderer.on('pet:init', async (_event: any, data: any) => {
   petId = data.config.id;
   petConfig = data.config;
+
+  // Detect model type from config appearance
+  modelType = data.config.appearance?.modelType || 'live2d-cubism';
+  console.log('[PetWindow] Model type:', modelType);
+
+  // Initialize bubble manager now that we have a pet
+  if (BubbleManager && !bubbles) {
+    bubbles = new BubbleManager();
+  }
 
   // Apply mouse interaction config from init payload.
   // Enforce sensible defaults for double-click (chat) and right-click (contextMenu)
@@ -217,24 +306,63 @@ ipcRenderer.on('pet:init', async (_event: any, data: any) => {
 
   document.title = data.config.name;
 
-  if (live2d) {
-    const configuredPath = data.config.appearance?.modelPath;
-    if (configuredPath && configuredPath !== 'resources/pets/default') {
-      modelPath = configuredPath;
-    } else {
-      modelPath = path.resolve('live2d_model/mao_pro_zh/runtime/mao_pro.model3.json');
-    }
+  // Resolve model path
+  const configuredPath = data.config.appearance?.modelPath;
+  if (configuredPath && configuredPath !== 'resources/pets/default') {
+    modelPath = configuredPath;
+  } else if (modelType === '3d-vrm') {
+    modelPath = path.resolve('vrm_model/test_avatar.vrm');
+  } else {
+    modelPath = path.resolve('live2d_model/mao_pro_zh/runtime/mao_pro.model3.json');
+  }
 
+  console.log('[PetWindow] Resolved model path:', modelPath, '| modelType:', modelType);
+
+  // Initialize the appropriate renderer
+  if (modelType === '3d-vrm' && vrm) {
     try {
+      console.log('[PetWindow] Initializing VRM renderer...');
+      const animCfg = buildVrmAnimConfig();
+      await vrm.initVRM(container, modelPath, window.innerWidth, window.innerHeight, animCfg);
+      setupResizeObserver();
+      vrm.playStateMotion(agentState);
+      console.log('[PetWindow] VRM initialized successfully with:', modelPath);
+    } catch (err: any) {
+      console.error('[PetWindow] VRM init FAILED:', err.message);
+      console.error('[PetWindow] Full error:', err);
+      if (bubbles) bubbles.showStatus('VRM 加载失败: ' + err.message, 6000);
+      // Fallback: try Live2D first, then canvas
+      if (live2d) {
+        console.log('[PetWindow] Falling back to Live2D...');
+        modelType = 'live2d-cubism';
+        modelPath = path.resolve('live2d_model/mao_pro_zh/runtime/mao_pro.model3.json');
+        try {
+          await live2d.initLive2D(container, modelPath, window.innerWidth, window.innerHeight);
+          setupResizeObserver();
+          live2d.playStateMotion(agentState);
+          console.log('[PetWindow] Fallback to Live2D succeeded');
+        } catch (err2: any) {
+          console.error('[PetWindow] Live2D fallback also failed:', err2.message);
+          showFallbackRendering();
+        }
+      } else {
+        showFallbackRendering();
+      }
+    }
+  } else if (live2d) {
+    try {
+      console.log('[PetWindow] Initializing Live2D renderer...');
       await live2d.initLive2D(container, modelPath, window.innerWidth, window.innerHeight);
       setupResizeObserver();
       live2d.playStateMotion(agentState);
       console.log('[PetWindow] Live2D initialized with:', modelPath);
     } catch (err: any) {
       console.error('[PetWindow] Live2D init failed:', err.message);
+      if (bubbles) bubbles.showStatus('Live2D 加载失败: ' + err.message, 6000);
       showFallbackRendering();
     }
   } else {
+    console.warn('[PetWindow] No renderer available — using fallback canvas');
     showFallbackRendering();
   }
 });
@@ -242,38 +370,205 @@ ipcRenderer.on('pet:init', async (_event: any, data: any) => {
 ipcRenderer.on('pet:stateUpdate', (_event: any, update: any) => {
   if (update.agentState && update.agentState !== agentState) {
     agentState = update.agentState;
-    if (live2d) live2d.playStateMotion(agentState);
+    const r = activeRenderer();
+    if (r?.playStateMotion) {
+      r.playStateMotion(agentState, {
+        speed: update.speedMultiplier,
+        amplitude: update.amplitudeMultiplier,
+        intensity: update.intensityMultiplier,
+      });
+    }
   }
 });
 
 ipcRenderer.on('pet:showBubble', (_event: any, text: string, duration: number) => {
-  showBubble(text, duration);
+  if (bubbles) bubbles.showStatus(text, duration);
+});
+
+ipcRenderer.on('pet:showChatBubble', (_event: any, data: { text: string } | string) => {
+  if (!bubbles) return;
+  const text = typeof data === 'string' ? data : data.text;
+  bubbles.showSpeech(text);
 });
 
 // ---- Model switching at runtime ----
+ipcRenderer.on('pet:animConfig', (_event: any, data: any) => {
+  console.log('[PetWindow] Animation config updated:', data);
+  if (petConfig?.appearance) {
+    if (data.idleAnimation !== undefined) {
+      petConfig.appearance.idleAnimation = data.idleAnimation;
+    }
+    if (data.animations !== undefined) {
+      petConfig.appearance.animations = data.animations;
+    }
+  }
+  // Reload the VRM renderer to pick up new animation config
+  const r = activeRenderer();
+  if (r?.destroyVRM && modelType === '3d-vrm') {
+    r.destroyVRM();
+    const animCfg = buildVrmAnimConfig();
+    r.initVRM(container, modelPath, window.innerWidth, window.innerHeight, animCfg)
+      .then(() => { setupResizeObserver(); r.playStateMotion(agentState); })
+      .catch((err: any) => {
+        console.error('[PetWindow] VRM reload after anim config failed:', err.message);
+        if (bubbles) bubbles.showStatus('VRM 重载失败: ' + err.message, 4000);
+      });
+  }
+});
+
 ipcRenderer.on('pet:switchModel', async (_event: any, newModelPath: string) => {
-  console.log('[PetWindow] Switching model to:', newModelPath);
-  if (live2d) {
+  console.log('[PetWindow] Switching model to:', newModelPath,
+    '| exists:', require('fs').existsSync(newModelPath));
+
+  // Detect model type — handles both files (.vrm, .model3.json) and
+  // directories (scans for .vrm inside). Required because modelPath may
+  // point to a per-character folder like "vrm_model/yuno".
+  let newModelType: string;
+  const lowerPath = newModelPath.toLowerCase();
+  if (lowerPath.endsWith('.vrm')) {
+    newModelType = '3d-vrm';
+  } else if (lowerPath.endsWith('.model3.json')) {
+    newModelType = 'live2d-cubism';
+  } else {
+    // Could be a directory — check if it contains .vrm files
     try {
-      live2d.destroyLive2D();
-      modelPath = newModelPath;
-      await live2d.initLive2D(container, modelPath, window.innerWidth, window.innerHeight);
+      const stat = require('fs').statSync(newModelPath);
+      if (stat.isDirectory()) {
+        const entries: string[] = require('fs').readdirSync(newModelPath);
+        if (entries.some((f: string) => f.toLowerCase().endsWith('.vrm'))) {
+          newModelType = '3d-vrm';
+        } else {
+          newModelType = 'live2d-cubism';
+        }
+      } else {
+        newModelType = 'live2d-cubism';
+      }
+    } catch (_) {
+      newModelType = 'live2d-cubism';
+    }
+  }
+
+  // Keep petConfig.appearance in sync with the new model so animation
+  // paths resolve relative to the correct model directory.
+  if (petConfig?.appearance) {
+    petConfig.appearance.modelPath = newModelPath;
+    petConfig.appearance.modelType = newModelType;
+  }
+
+  // Build animation config from current appearance (only fields that are set)
+  const animCfg = buildVrmAnimConfig();
+
+  // If backend changed, destroy old and init new
+  if (newModelType !== modelType) {
+    console.log('[PetWindow] Renderer backend switch:', modelType, '→', newModelType);
+
+    // Check that the target renderer module is actually loaded
+    if (newModelType === '3d-vrm' && !vrm) {
+      console.error('[PetWindow] Cannot switch to VRM: VRM module failed to load');
+      if (bubbles) bubbles.showStatus('VRM 模块未加载，无法切换', 4000);
+      return;
+    }
+    if (newModelType === 'live2d-cubism' && !live2d) {
+      console.error('[PetWindow] Cannot switch to Live2D: Live2D module failed to load');
+      if (bubbles) bubbles.showStatus('Live2D 模块未加载，无法切换', 4000);
+      return;
+    }
+
+    // Destroy current renderer
+    const oldR = activeRenderer();
+    if (oldR?.destroyLive2D) oldR.destroyLive2D();
+    else if (oldR?.destroyVRM) oldR.destroyVRM();
+
+    modelType = newModelType;
+    modelPath = newModelPath;
+
+    // Init new renderer
+    const r = activeRenderer();
+    if (r?.initLive2D) {
+      try {
+        await r.initLive2D(container, modelPath, window.innerWidth, window.innerHeight);
+        setupResizeObserver();
+        r.playStateMotion(agentState);
+        console.log('[PetWindow] Switched to Live2D backend');
+      } catch (err: any) {
+        console.error('[PetWindow] Live2D switch failed:', err.message);
+        if (bubbles) bubbles.showStatus('Live2D 加载失败: ' + err.message, 6000);
+        showFallbackRendering();
+      }
+    } else if (r?.initVRM) {
+      try {
+        await r.initVRM(container, modelPath, window.innerWidth, window.innerHeight, animCfg);
+        setupResizeObserver();
+        r.playStateMotion(agentState);
+        console.log('[PetWindow] Switched to VRM backend');
+      } catch (err: any) {
+        console.error('[PetWindow] VRM switch FAILED:', err.message);
+        console.error('[PetWindow] Full error:', err);
+        if (bubbles) bubbles.showStatus('VRM 加载失败: ' + err.message, 6000);
+        // Revert to previous renderer instead of silently falling back
+        modelType = 'live2d-cubism';
+        modelPath = path.resolve('live2d_model/mao_pro_zh/runtime/mao_pro.model3.json');
+        try {
+          await live2d.initLive2D(container, modelPath, window.innerWidth, window.innerHeight);
+          setupResizeObserver();
+          live2d.playStateMotion(agentState);
+        } catch (_) {
+          showFallbackRendering();
+        }
+      }
+    }
+    return;
+  }
+
+  // Same backend — reload model in-place
+  modelPath = newModelPath;
+  const r = activeRenderer();
+  if (r?.destroyLive2D) {
+    try {
+      r.destroyLive2D();
+      await r.initLive2D(container, modelPath, window.innerWidth, window.innerHeight);
       setupResizeObserver();
       validateMouseConfig();
-      live2d.playStateMotion(agentState);
-      console.log('[PetWindow] Model switched successfully, available groups:',
-        live2d.getAvailableMotionGroups().map((g: string) => g || '(default)').join(', '));
+      r.playStateMotion(agentState);
+      console.log('[PetWindow] Live2D model reloaded, available groups:',
+        r.getAvailableMotionGroups().map((g: string) => g || '(default)').join(', '));
     } catch (err: any) {
-      console.error('[PetWindow] Model switch failed:', err.message);
+      console.error('[PetWindow] Live2D model reload failed:', err.message);
+      showFallbackRendering();
+    }
+  } else if (r?.destroyVRM) {
+    try {
+      r.destroyVRM();
+      await r.initVRM(container, modelPath, window.innerWidth, window.innerHeight, animCfg);
+      setupResizeObserver();
+      validateMouseConfig();
+      r.playStateMotion(agentState);
+      console.log('[PetWindow] VRM model reloaded, available expressions:',
+        r.getAvailableMotionGroups().join(', '));
+    } catch (err: any) {
+      console.error('[PetWindow] VRM model reload failed:', err.message);
       showFallbackRendering();
     }
   }
 });
 
 // ---- Validate mouse config against current model's available motions ----
+function buildVrmAnimConfig() {
+  if (!petConfig?.appearance) return undefined;
+  const a = petConfig.appearance;
+  const cfg: Record<string, any> = {};
+  if (a.idleAnimation) cfg.idleAnimation = a.idleAnimation;
+  if (a.animationPath) cfg.animationPath = a.animationPath;
+  if (a.sharedAnimationPath) cfg.sharedAnimationPath = a.sharedAnimationPath;
+  if (a.animations && Object.keys(a.animations).length > 0) cfg.animations = a.animations;
+  return Object.keys(cfg).length > 0 ? cfg : undefined;
+}
+
 function validateMouseConfig(): void {
-  const available = live2d?.getAvailableMotionGroups?.() || [];
-  if (available.length === 0) return;
+  const r = activeRenderer();
+  if (!r?.getAvailableMotionGroups) return;
+  const available = r.getAvailableMotionGroups();
+  if (!Array.isArray(available) || available.length === 0) return;
 
   const defaults = {
     click:       { type: 'motion', motionName: 'tap' },
@@ -305,7 +600,8 @@ function validateMouseConfig(): void {
 
 // ---- Motion triggering from control panel ----
 ipcRenderer.on('pet:triggerMotion', (_event: any, motion: string) => {
-  if (live2d) live2d.playStateMotion(motion);
+  const r = activeRenderer();
+  if (r?.playStateMotion) r.playStateMotion(motion);
 });
 
 // ---- Mouse interaction config updates ----
@@ -386,10 +682,5 @@ function getFallbackColor(): string {
 }
 
 // ---- Bubble ----
-let bubbleTimer: ReturnType<typeof setTimeout> | null = null;
-function showBubble(text: string, duration: number = 3000): void {
-  bubble.textContent = text;
-  bubble.classList.add('visible');
-  if (bubbleTimer) clearTimeout(bubbleTimer);
-  bubbleTimer = setTimeout(() => bubble.classList.remove('visible'), duration);
-}
+// Managed by BubbleManager (bubble.ts). Initialized in pet:init.
+

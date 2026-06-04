@@ -53,6 +53,12 @@ export class PetManager {
   private eventListeners: Map<string, Array<(data: unknown) => void>> = new Map();
   private autoSaveTimer: ReturnType<typeof setInterval> | null = null;
 
+  /** Callback invoked when behavior engine emits a show_bubble action. */
+  public onShowBubble: ((petId: string, text: string, duration: number) => void) | null = null;
+
+  /** Callback invoked when an agent's state changes. */
+  public onStateChange: ((petId: string, agentState: string) => void) | null = null;
+
   constructor(config: PetManagerConfig) {
     this.config = config;
     this.bus = new AgentBus();
@@ -110,6 +116,7 @@ export class PetManager {
         case 'state_changed': {
           const { to } = event.data as { from: AgentState; to: AgentState };
           behavior.setState(to);
+          if (this.onStateChange) this.onStateChange(config.id, to);
           break;
         }
         case 'step_completed':
@@ -213,11 +220,15 @@ export class PetManager {
     // Update behavior engine
     instance.behavior.update(deltaMs);
 
-    // Drain behavior actions → drive animations
+    // Drain behavior actions → drive animations & bubbles
     const actions = instance.behavior.drainActions();
     for (const action of actions) {
       if (action.type === 'play_animation') {
         instance.animationMapper.queueOneShot(action.name, action.priority, 2000);
+      } else if (action.type === 'show_bubble') {
+        if (this.onShowBubble) {
+          this.onShowBubble(instance.config.id, action.text, action.duration);
+        }
       }
     }
 
@@ -353,6 +364,26 @@ export class PetManager {
     const pet = this.pets.get(petId);
     if (pet) {
       pet.config.appearance.modelPath = modelPath;
+      // Auto-detect model type: handles .vrm files, .model3.json files, and
+      // directories containing .vrm files (per-character folder layout).
+      const lowerPath = modelPath.toLowerCase();
+      if (lowerPath.endsWith('.vrm')) {
+        pet.config.appearance.modelType = '3d-vrm' as any;
+      } else if (lowerPath.endsWith('.model3.json')) {
+        pet.config.appearance.modelType = 'live2d-cubism' as any;
+      } else {
+        // Could be a directory — scan for .vrm files inside
+        try {
+          const fs = require('fs');
+          const stat = fs.statSync(modelPath);
+          if (stat.isDirectory()) {
+            const entries: string[] = fs.readdirSync(modelPath);
+            if (entries.some((f: string) => f.toLowerCase().endsWith('.vrm'))) {
+              pet.config.appearance.modelType = '3d-vrm' as any;
+            }
+          }
+        } catch (_) { /* not a directory, keep existing modelType */ }
+      }
       this.persistPetState(pet);
     }
   }

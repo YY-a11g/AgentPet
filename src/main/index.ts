@@ -142,6 +142,39 @@ app.whenReady().then(async () => {
     }
   });
 
+  // ---- Register vrm:// protocol for VRM model asset loading ----
+  // Three.js GLTFLoader uses fetch() internally; this protocol bridges
+  // Electron's file:// restriction for .vrm files.
+  protocol.handle('vrm', (request) => {
+    const requestUrl = new URL(request.url);
+    // vrm://models/my_avatar.vrm
+    //            → <project>/vrm_model/my_avatar.vrm
+    const relativePath = requestUrl.pathname.replace(/^\//, '');
+    const filePath = path.resolve(__dirname, '..', '..', 'vrm_model', relativePath);
+
+    try {
+      const buf = fs.readFileSync(filePath);
+      const ext = path.extname(filePath).toLowerCase();
+      const mimeTypes: Record<string, string> = {
+        '.vrm': 'application/octet-stream',
+        '.glb': 'application/octet-stream',
+        '.gltf': 'application/json',
+        '.bin': 'application/octet-stream',
+        '.png': 'image/png',
+        '.jpg': 'image/jpeg',
+      };
+      return new Response(buf, {
+        status: 200,
+        headers: {
+          'content-type': mimeTypes[ext] || 'application/octet-stream',
+          'access-control-allow-origin': '*',
+        },
+      });
+    } catch {
+      return new Response('Not Found', { status: 404 });
+    }
+  });
+
   // Initialize centralized config (env vars override defaults)
   const config = initConfig();
 
@@ -190,6 +223,22 @@ with a personality. Keep responses short (1-3 sentences). Use your tools when he
 
   // Wire windowManager into tool IPC bridge so trigger_motion can send to renderer
   toolIPC.windowManager = windowManager;
+
+  // Wire behavior engine bubble actions → pet window IPC
+  petManager.onShowBubble = (petId: string, text: string, duration: number) => {
+    const win = windowManager.getWindow(petId);
+    if (win && !win.browserWindow.isDestroyed()) {
+      win.browserWindow.webContents.send('pet:showBubble', text, duration);
+    }
+  };
+
+  // Wire agent state changes → pet window IPC
+  petManager.onStateChange = (petId: string, agentState: string) => {
+    const win = windowManager.getWindow(petId);
+    if (win && !win.browserWindow.isDestroyed()) {
+      win.browserWindow.webContents.send('pet:stateUpdate', { agentState });
+    }
+  };
 
   // Register built-in tools
   petManager.getToolScheduler().registerAll(BUILTIN_TOOLS);

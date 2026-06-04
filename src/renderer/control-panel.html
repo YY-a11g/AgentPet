@@ -5,310 +5,842 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>AgentPet 控制台</title>
   <style>
+    /* ============================================================
+       Design System — Dark Glassmorphism Theme
+       ============================================================ */
     :root {
-      --bg: #1a1a2e; --surface: #16213e; --surface2: #0f3460;
-      --text: #e0e0e0; --text2: #a0a0b8; --accent: #e94560;
-      --accent2: #ff6b6b; --green: #4caf84; --blue: #5b9bd5;
-      --border: #2a2a4a; --radius: 8px;
+      /* Background layers */
+      --bg-root: #0b0d17;
+      --bg-elevated: #111827;
+      --bg-surface: #1a1f2e;
+      --bg-card: #1e2435;
+      --bg-input: #151a28;
+
+      /* Accent */
+      --accent: #f05454;
+      --accent-hover: #ff6b6b;
+      --accent-soft: rgba(240, 84, 84, 0.12);
+      --blue: #60a5fa;
+      --blue-soft: rgba(96, 165, 250, 0.12);
+      --green: #4ade80;
+      --green-soft: rgba(74, 222, 128, 0.12);
+      --amber: #fbbf24;
+      --amber-soft: rgba(251, 191, 36, 0.12);
+      --purple: #c084fc;
+      --purple-soft: rgba(192, 132, 252, 0.12);
+
+      /* Text */
+      --text-primary: #f1f5f9;
+      --text-secondary: #94a3b8;
+      --text-muted: #64748b;
+
+      /* Borders */
+      --border: #1e293b;
+      --border-light: #334155;
+
+      /* Spacing & radius */
+      --radius-sm: 6px;
+      --radius: 10px;
+      --radius-lg: 14px;
+      --radius-xl: 20px;
+
+      /* Shadows */
+      --shadow-sm: 0 1px 2px rgba(0,0,0,0.3);
+      --shadow: 0 4px 12px rgba(0,0,0,0.25);
+      --shadow-lg: 0 8px 32px rgba(0,0,0,0.4);
+      --glow-accent: 0 0 20px rgba(240,84,84,0.15);
+
+      /* Transitions */
+      --ease: cubic-bezier(0.4, 0, 0.2, 1);
+      --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
     }
+
     * { margin: 0; padding: 0; box-sizing: border-box; }
-    body {
-      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
-      background: var(--bg); color: var(--text);
-      height: 100vh; display: flex; flex-direction: column;
-      overflow: hidden;
+    html, body {
+      height: 100%; overflow: hidden;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+      background: var(--bg-root);
+      color: var(--text-primary);
+      font-size: 13px;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* ---- Scrollbar ---- */
+    ::-webkit-scrollbar { width: 5px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: var(--border-light); border-radius: 10px; }
+    ::-webkit-scrollbar-thumb:hover { background: var(--text-muted); }
+
+    /* ---- Layout ---- */
+    .app {
+      display: flex; flex-direction: column; height: 100vh;
+    }
+
+    /* ---- Header ---- */
+    .app-header {
+      display: flex; align-items: center; gap: 12px;
+      padding: 10px 18px;
+      background: var(--bg-elevated);
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+      -webkit-app-region: drag;
+    }
+    .app-logo {
+      width: 28px; height: 28px; border-radius: 8px;
+      background: linear-gradient(135deg, var(--accent), #f97316);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 14px; flex-shrink: 0;
+    }
+    .app-title {
+      font-size: 14px; font-weight: 700; letter-spacing: -0.3px;
+      background: linear-gradient(135deg, var(--text-primary), var(--text-secondary));
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    }
+    .app-version {
+      font-size: 10px; color: var(--text-muted); margin-left: 4px;
+    }
+    .app-status {
+      margin-left: auto; display: flex; align-items: center; gap: 6px;
+      font-size: 11px; color: var(--text-secondary);
+    }
+    .app-status-dot {
+      width: 7px; height: 7px; border-radius: 50%; background: var(--green);
+      box-shadow: 0 0 6px var(--green);
+      animation: pulse-dot 2s ease-in-out infinite;
+    }
+    @keyframes pulse-dot {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.5; }
     }
 
     /* ---- Tabs ---- */
     .tabs {
-      display: flex; background: var(--surface);
-      border-bottom: 1px solid var(--border); flex-shrink: 0;
+      display: flex; gap: 2px; padding: 8px 12px 0;
+      background: var(--bg-elevated); flex-shrink: 0;
     }
     .tab {
-      flex: 1; padding: 10px 8px; text-align: center; cursor: pointer;
-      font-size: 12px; color: var(--text2); border-bottom: 2px solid transparent;
-      transition: all 0.2s; user-select: none;
+      padding: 9px 18px; font-size: 12.5px; font-weight: 500;
+      color: var(--text-muted); cursor: pointer;
+      border-radius: var(--radius) var(--radius) 0 0;
+      transition: all 0.2s var(--ease); user-select: none;
+      position: relative; letter-spacing: 0.2px;
     }
-    .tab:hover { color: var(--text); background: rgba(255,255,255,0.03); }
-    .tab.active { color: var(--accent); border-bottom-color: var(--accent); }
+    .tab:hover { color: var(--text-secondary); background: rgba(255,255,255,0.02); }
+    .tab.active {
+      color: var(--text-primary); background: var(--bg-root);
+      box-shadow: 0 -1px 0 var(--border);
+    }
+    .tab.active::after {
+      content: ''; position: absolute; bottom: 0; left: 20%; right: 20%;
+      height: 2px; background: var(--accent); border-radius: 2px 2px 0 0;
+    }
+    .tab .tab-icon { margin-right: 5px; font-size: 13px; }
 
-    /* ---- Panels ---- */
-    .panel { flex: 1; overflow-y: auto; padding: 16px; display: none; }
-    .panel.active { display: block; }
+    /* ---- Content Area ---- */
+    .content {
+      flex: 1; overflow: hidden; position: relative;
+    }
+    .panel {
+      position: absolute; inset: 0; overflow-y: auto; padding: 16px 18px;
+      opacity: 0; transform: translateY(6px);
+      transition: opacity 0.25s var(--ease), transform 0.25s var(--ease);
+      pointer-events: none;
+    }
+    .panel.active {
+      opacity: 1; transform: translateY(0);
+      pointer-events: auto;
+    }
+    .panel.flex-row {
+      display: flex; flex-direction: row; padding: 0; gap: 0;
+    }
 
-    /* ---- Common ---- */
+    /* ---- Card ---- */
     .card {
-      background: var(--surface); border: 1px solid var(--border);
-      border-radius: var(--radius); padding: 14px; margin-bottom: 12px;
+      background: var(--bg-card); border: 1px solid var(--border);
+      border-radius: var(--radius-lg); padding: 16px; margin-bottom: 14px;
+      transition: border-color 0.2s var(--ease), box-shadow 0.2s var(--ease);
     }
-    .card-title { font-size: 13px; font-weight: 600; margin-bottom: 10px; color: var(--text); }
-    .row { display: flex; align-items: center; gap: 10px; }
-    .spacer { flex: 1; }
+    .card:hover { border-color: var(--border-light); }
+    .card-header {
+      display: flex; align-items: center; gap: 8px; margin-bottom: 14px;
+    }
+    .card-icon {
+      width: 28px; height: 28px; border-radius: var(--radius-sm);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 14px; flex-shrink: 0;
+    }
+    .card-icon.red { background: var(--accent-soft); color: var(--accent); }
+    .card-icon.blue { background: var(--blue-soft); color: var(--blue); }
+    .card-icon.green { background: var(--green-soft); color: var(--green); }
+    .card-icon.amber { background: var(--amber-soft); color: var(--amber); }
+    .card-icon.purple { background: var(--purple-soft); color: var(--purple); }
+    .card-title {
+      font-size: 13px; font-weight: 600; color: var(--text-primary);
+      letter-spacing: -0.2px;
+    }
+    .card-subtitle {
+      font-size: 11px; color: var(--text-muted); margin-top: 1px;
+    }
+    .card-divider {
+      height: 1px; background: var(--border); margin: 14px 0;
+    }
 
-    select, input[type="text"], input[type="range"] {
-      background: var(--surface2); color: var(--text);
-      border: 1px solid var(--border); border-radius: 4px;
-      padding: 6px 10px; font-size: 12px; font-family: inherit;
+    /* ---- Form Elements ---- */
+    .form-group { margin-bottom: 12px; }
+    .form-label {
+      display: block; font-size: 11px; font-weight: 500;
+      color: var(--text-secondary); margin-bottom: 5px;
+      text-transform: uppercase; letter-spacing: 0.5px;
     }
-    select:focus, input:focus { outline: none; border-color: var(--accent); }
-    input[type="range"] { -webkit-appearance: none; height: 6px; padding: 0; }
+    .form-row {
+      display: flex; align-items: center; gap: 10px;
+    }
+    .form-row .form-label { margin-bottom: 0; min-width: 48px; }
+
+    select, input[type="text"], input[type="password"], input[type="range"] {
+      background: var(--bg-input); color: var(--text-primary);
+      border: 1px solid var(--border); border-radius: var(--radius-sm);
+      padding: 7px 10px; font-size: 12.5px; font-family: inherit;
+      transition: border-color 0.2s var(--ease), box-shadow 0.2s var(--ease);
+      width: 100%;
+    }
+    select:focus, input[type="text"]:focus, input[type="password"]:focus {
+      outline: none; border-color: var(--accent);
+      box-shadow: 0 0 0 3px var(--accent-soft);
+    }
+
+    input[type="range"] {
+      -webkit-appearance: none; height: 6px; padding: 0; border: none;
+      background: var(--border); border-radius: 3px; cursor: pointer;
+    }
     input[type="range"]::-webkit-slider-thumb {
-      -webkit-appearance: none; width: 16px; height: 16px;
-      border-radius: 50%; background: var(--accent); cursor: pointer;
+      -webkit-appearance: none; width: 18px; height: 18px;
+      border-radius: 50%; background: var(--accent);
+      cursor: pointer; border: 2px solid var(--bg-root);
+      box-shadow: var(--shadow-sm); transition: transform 0.15s var(--ease);
     }
+    input[type="range"]::-webkit-slider-thumb:hover { transform: scale(1.15); }
 
+    /* ---- Buttons ---- */
     button {
-      padding: 7px 16px; border: none; border-radius: 4px;
-      cursor: pointer; font-size: 12px; font-family: inherit;
-      transition: opacity 0.2s; font-weight: 500;
+      padding: 7px 16px; border: none; border-radius: var(--radius-sm);
+      cursor: pointer; font-size: 12px; font-family: inherit; font-weight: 500;
+      transition: all 0.2s var(--ease); letter-spacing: 0.2px;
+      display: inline-flex; align-items: center; gap: 5px;
+      white-space: nowrap;
     }
-    button:hover { opacity: 0.85; }
-    button:disabled { opacity: 0.4; cursor: default; }
-    .btn-accent { background: var(--accent); color: #fff; }
-    .btn-blue { background: var(--blue); color: #fff; }
-    .btn-green { background: var(--green); color: #fff; }
-    .btn-ghost { background: transparent; color: var(--text2); border: 1px solid var(--border); }
-    .btn-sm { padding: 4px 10px; font-size: 11px; }
-    .btn-xs { padding: 2px 8px; font-size: 10px; }
-    .btn-danger { background: transparent; color: var(--accent); border: 1px solid var(--accent); }
+    button:active { transform: scale(0.97); }
+    button:disabled { opacity: 0.4; cursor: not-allowed; transform: none; }
 
-    /* ---- Pet list ---- */
-    .pet-item {
-      display: flex; align-items: center; gap: 10px; padding: 8px 0;
+    .btn-primary {
+      background: var(--accent); color: #fff;
+      box-shadow: 0 2px 8px rgba(240,84,84,0.3);
     }
-    .pet-dot {
-      width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0;
+    .btn-primary:hover:not(:disabled) {
+      background: var(--accent-hover); box-shadow: 0 4px 16px rgba(240,84,84,0.4);
     }
-    .pet-dot.idle { background: var(--green); }
-    .pet-dot.busy { background: var(--accent); }
-    .pet-name { font-weight: 600; font-size: 13px; }
-    .pet-role { font-size: 11px; color: var(--text2); }
 
-    /* ---- Chat ---- */
-    .chat-messages {
-      flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 8px;
-      margin-bottom: 10px; min-height: 0;
+    .btn-secondary {
+      background: var(--blue); color: #fff;
+      box-shadow: 0 2px 8px rgba(96,165,250,0.25);
+    }
+    .btn-secondary:hover:not(:disabled) {
+      box-shadow: 0 4px 16px rgba(96,165,250,0.4);
+    }
+
+    .btn-ghost {
+      background: transparent; color: var(--text-secondary);
+      border: 1px solid var(--border-light);
+    }
+    .btn-ghost:hover:not(:disabled) {
+      background: rgba(255,255,255,0.04); color: var(--text-primary);
+      border-color: var(--text-muted);
+    }
+
+    .btn-success { background: #059669; color: #fff; }
+    .btn-success:hover:not(:disabled) { background: #07b87d; }
+
+    .btn-danger {
+      background: transparent; color: var(--accent);
+      border: 1px solid rgba(240,84,84,0.3);
+    }
+    .btn-danger:hover:not(:disabled) {
+      background: var(--accent-soft); border-color: var(--accent);
+    }
+
+    .btn-sm { padding: 5px 12px; font-size: 11px; border-radius: 5px; }
+    .btn-xs { padding: 3px 8px; font-size: 10px; border-radius: 4px; }
+
+    /* ---- Pet List ---- */
+    .pet-grid {
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+      gap: 10px;
+    }
+    .pet-card {
+      background: var(--bg-surface); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 14px;
+      transition: all 0.2s var(--ease);
+      cursor: default; position: relative; overflow: hidden;
+    }
+    .pet-card:hover {
+      border-color: var(--border-light);
+      box-shadow: var(--shadow);
+      transform: translateY(-1px);
+    }
+    .pet-card::before {
+      content: ''; position: absolute; top: 0; left: 0; right: 0; height: 3px;
+      background: linear-gradient(90deg, var(--accent), var(--blue));
+      opacity: 0; transition: opacity 0.2s var(--ease);
+    }
+    .pet-card:hover::before { opacity: 1; }
+    .pet-card-top {
+      display: flex; align-items: center; gap: 10px; margin-bottom: 10px;
+    }
+    .pet-avatar {
+      width: 38px; height: 38px; border-radius: var(--radius-sm);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 16px; font-weight: 700; color: #fff; flex-shrink: 0;
+    }
+    .pet-avatar.companion { background: linear-gradient(135deg, #ff9966, #f97316); }
+    .pet-avatar.assistant { background: linear-gradient(135deg, #60a5fa, #3b82f6); }
+    .pet-avatar.butler { background: linear-gradient(135deg, #78909c, #546e7a); }
+    .pet-avatar.researcher { background: linear-gradient(135deg, #c084fc, #a855f7); }
+    .pet-avatar.cheerleader { background: linear-gradient(135deg, #f472b6, #ec4899); }
+    .pet-info { flex: 1; min-width: 0; }
+    .pet-name { font-size: 13px; font-weight: 600; }
+    .pet-role {
+      font-size: 11px; color: var(--text-secondary); text-transform: capitalize;
+    }
+    .pet-state {
+      display: inline-flex; align-items: center; gap: 5px;
+      font-size: 10px; padding: 2px 8px; border-radius: 10px;
+      font-weight: 500;
+    }
+    .pet-state.idle { background: var(--green-soft); color: var(--green); }
+    .pet-state.busy { background: var(--accent-soft); color: var(--accent); }
+    .pet-state-dot {
+      width: 6px; height: 6px; border-radius: 50%;
+    }
+    .pet-state.idle .pet-state-dot { background: var(--green); }
+    .pet-state.busy .pet-state-dot { background: var(--accent); animation: pulse-dot 1s infinite; }
+    .pet-card-actions {
+      display: flex; gap: 6px; margin-top: 10px; padding-top: 10px;
+      border-top: 1px solid var(--border);
+    }
+
+    /* ---- Empty State ---- */
+    .empty-state {
+      text-align: center; padding: 40px 20px; color: var(--text-muted);
+    }
+    .empty-state-icon { font-size: 40px; margin-bottom: 12px; opacity: 0.6; }
+    .empty-state-title { font-size: 14px; font-weight: 600; margin-bottom: 4px; color: var(--text-secondary); }
+    .empty-state-desc { font-size: 12px; }
+
+    /* ---- Toast ---- */
+    .toast-container {
+      position: fixed; top: 16px; right: 16px; z-index: 1000;
+      display: flex; flex-direction: column; gap: 8px;
+    }
+    .toast {
+      padding: 10px 16px; border-radius: var(--radius);
+      font-size: 12px; font-weight: 500; color: #fff;
+      box-shadow: var(--shadow-lg);
+      animation: toastIn 0.3s var(--ease-spring);
+      display: flex; align-items: center; gap: 8px;
+      max-width: 340px; pointer-events: auto;
+    }
+    .toast.success { background: #065f46; border: 1px solid #059669; }
+    .toast.error { background: #7f1d1d; border: 1px solid #dc2626; }
+    .toast.info { background: #1e3a5f; border: 1px solid var(--blue); }
+    .toast.removing { animation: toastOut 0.25s var(--ease) forwards; }
+    @keyframes toastIn { from { opacity: 0; transform: translateX(40px); } to { opacity: 1; transform: translateX(0); } }
+    @keyframes toastOut { from { opacity: 1; transform: translateX(0); } to { opacity: 0; transform: translateX(40px); } }
+
+    /* ---- Chat Panel (QQ/WeChat style) ---- */
+    .chat-layout {
+      display: flex; height: 100%;
+    }
+    .chat-sidebar {
+      width: 300px; flex-shrink: 0;
+      border-right: 1px solid var(--border);
+      display: flex; flex-direction: column;
+      background: var(--bg-elevated);
+    }
+    .chat-sidebar-header {
+      padding: 14px 16px; font-size: 13px; font-weight: 600;
+      border-bottom: 1px solid var(--border); flex-shrink: 0;
+      display: flex; align-items: center; gap: 8px;
+    }
+    .chat-sidebar-count {
+      font-size: 10px; background: var(--accent-soft); color: var(--accent);
+      padding: 1px 7px; border-radius: 10px; font-weight: 600;
+    }
+    .chat-contact-list { flex: 1; overflow-y: auto; }
+
+    .contact-item {
+      display: flex; align-items: center; gap: 12px; padding: 12px 16px;
+      cursor: pointer; transition: all 0.15s var(--ease);
+      border-left: 3px solid transparent;
+    }
+    .contact-item:hover { background: var(--bg-surface); }
+    .contact-item.active {
+      background: var(--bg-surface);
+      border-left-color: var(--accent);
+    }
+    .contact-avatar {
+      width: 40px; height: 40px; border-radius: var(--radius-sm);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 16px; color: #fff; font-weight: 700; flex-shrink: 0;
+    }
+    .contact-avatar.companion { background: linear-gradient(135deg, #ff9966, #f97316); }
+    .contact-avatar.assistant { background: linear-gradient(135deg, #60a5fa, #3b82f6); }
+    .contact-avatar.butler { background: linear-gradient(135deg, #78909c, #546e7a); }
+    .contact-avatar.researcher { background: linear-gradient(135deg, #c084fc, #a855f7); }
+    .contact-avatar.cheerleader { background: linear-gradient(135deg, #f472b6, #ec4899); }
+    .contact-info { flex: 1; min-width: 0; }
+    .contact-name { font-size: 13px; font-weight: 600; margin-bottom: 2px; }
+    .contact-preview {
+      font-size: 11px; color: var(--text-muted);
+      overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    }
+    .contact-meta { text-align: right; flex-shrink: 0; }
+    .contact-time { font-size: 10px; color: var(--text-muted); }
+    .contact-badge {
+      display: inline-block; font-size: 0; width: 8px; height: 8px;
+      border-radius: 50%; background: var(--accent); margin-top: 3px;
+    }
+
+    .chat-dialog {
+      flex: 1; display: flex; flex-direction: column; min-width: 0;
+      background: var(--bg-root);
+    }
+    .chat-dialog-placeholder {
+      flex: 1; display: flex; flex-direction: column;
+      align-items: center; justify-content: center;
+      color: var(--text-muted); gap: 8px;
+    }
+    .chat-dialog-placeholder-icon { font-size: 48px; opacity: 0.3; }
+    .chat-dialog-content { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+    .chat-dialog-header {
+      padding: 12px 18px; font-size: 13px; font-weight: 600;
+      border-bottom: 1px solid var(--border); flex-shrink: 0;
+      display: flex; align-items: center; gap: 10px;
+    }
+    .chat-dialog-header-avatar {
+      width: 30px; height: 30px; border-radius: var(--radius-sm);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 13px; color: #fff; font-weight: 700;
+    }
+    .chat-dialog-messages {
+      flex: 1; overflow-y: auto; padding: 16px 18px;
+      display: flex; flex-direction: column; gap: 10px;
     }
     .chat-msg {
-      padding: 8px 12px; border-radius: 12px; font-size: 12px;
-      max-width: 85%; line-height: 1.4;
+      max-width: 72%; padding: 9px 14px; border-radius: 16px;
+      font-size: 12.5px; line-height: 1.55; word-break: break-word;
+      animation: msgIn 0.25s var(--ease);
     }
-    .chat-msg.user { align-self: flex-end; background: var(--blue); }
-    .chat-msg.pet { align-self: flex-start; background: var(--surface2); }
-    .chat-input-row { display: flex; gap: 8px; }
-    .chat-input-row input { flex: 1; }
+    .chat-msg.user {
+      align-self: flex-end; background: var(--blue);
+      color: #fff; border-bottom-right-radius: 4px;
+    }
+    .chat-msg.pet {
+      align-self: flex-start; background: var(--bg-card);
+      border: 1px solid var(--border); border-bottom-left-radius: 4px;
+    }
+    @keyframes msgIn {
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .chat-input-row {
+      display: flex; gap: 8px; padding: 12px 16px;
+      border-top: 1px solid var(--border); flex-shrink: 0;
+      background: var(--bg-elevated);
+    }
+    .chat-input-row input {
+      flex: 1; border-radius: 20px; padding: 8px 16px;
+    }
 
-    /* ---- Value display ---- */
-    .val { font-size: 11px; color: var(--text2); min-width: 40px; text-align: right; }
+    /* ---- Settings ---- */
+    .settings-grid {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 14px;
+    }
+    @media (max-width: 720px) { .settings-grid { grid-template-columns: 1fr; } }
 
-    /* ---- Motion desc table ---- */
+    .toggle-row {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 8px 0;
+    }
+    .toggle-label { font-size: 12px; color: var(--text-secondary); }
+    .toggle-switch {
+      position: relative; width: 40px; height: 22px; flex-shrink: 0;
+    }
+    .toggle-switch input { display: none; }
+    .toggle-track {
+      position: absolute; inset: 0; background: var(--border);
+      border-radius: 11px; cursor: pointer; transition: background 0.2s var(--ease);
+    }
+    .toggle-switch input:checked + .toggle-track { background: var(--accent); }
+    .toggle-track::after {
+      content: ''; position: absolute; top: 2px; left: 2px;
+      width: 18px; height: 18px; border-radius: 50%;
+      background: #fff; transition: transform 0.2s var(--ease);
+      box-shadow: var(--shadow-sm);
+    }
+    .toggle-switch input:checked + .toggle-track::after { transform: translateX(18px); }
+
+    /* ---- Motion Desc Editor ---- */
     .motion-desc-row {
-      display: grid; grid-template-columns: 100px 1fr 1.5fr 30px;
-      gap: 4px; margin-bottom: 4px; align-items: center;
+      display: grid; grid-template-columns: 110px 1fr 1.5fr 36px;
+      gap: 6px; margin-bottom: 6px; align-items: center;
     }
     .motion-desc-row input {
-      font-size: 11px; padding: 4px 6px;
+      font-size: 11px; padding: 5px 8px;
+    }
+    .motion-desc-header {
+      display: grid; grid-template-columns: 110px 1fr 1.5fr 36px;
+      gap: 6px; margin-bottom: 6px; padding-bottom: 6px;
+      border-bottom: 1px solid var(--border);
+    }
+    .motion-desc-header span {
+      font-size: 10px; color: var(--text-muted); text-transform: uppercase;
+      letter-spacing: 0.5px;
     }
 
-    /* ---- Chat contact list ---- */
-    .contact-item {
-      display: flex; align-items: center; gap: 10px; padding: 12px;
-      cursor: pointer; border-bottom: 1px solid var(--border); transition: background 0.15s;
+    /* ---- Status badges ---- */
+    .status-saved {
+      font-size: 11px; color: var(--green); display: inline-flex;
+      align-items: center; gap: 4px; opacity: 0; transition: opacity 0.3s var(--ease);
     }
-    .contact-item:hover { background: var(--surface2); }
-    .contact-item.active { background: var(--surface2); border-left: 3px solid var(--accent); }
-    .contact-avatar {
-      width: 36px; height: 36px; border-radius: 50%; flex-shrink: 0;
-      display: flex; align-items: center; justify-content: center;
-      font-size: 16px; color: #fff; font-weight: 600;
-    }
-    .contact-info { flex: 1; min-width: 0; }
-    .contact-name { font-size: 13px; font-weight: 600; }
-    .contact-preview { font-size: 11px; color: var(--text2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 160px; }
-    .contact-time { font-size: 10px; color: var(--text2); flex-shrink: 0; }
+    .status-saved.visible { opacity: 1; }
 
-    /* ---- Chat dialog ---- */
-    .chat-msg-dialog {
-      padding: 8px 12px; border-radius: 12px; font-size: 12px;
-      max-width: 75%; line-height: 1.4; word-break: break-word;
+    /* ---- Value chips ---- */
+    .value-chip {
+      font-size: 11px; color: var(--text-secondary);
+      background: var(--bg-input); padding: 2px 8px;
+      border-radius: 4px; min-width: 44px; text-align: center;
     }
-    .chat-msg-dialog.user { align-self: flex-end; background: var(--blue); }
-    .chat-msg-dialog.pet { align-self: flex-start; background: var(--surface2); }
+
+    /* ---- Skeleton loading ---- */
+    .skeleton {
+      background: linear-gradient(90deg, var(--bg-surface) 25%, var(--bg-card) 50%, var(--bg-surface) 75%);
+      background-size: 200% 100%;
+      animation: shimmer 1.5s infinite;
+      border-radius: var(--radius-sm);
+    }
+    @keyframes shimmer { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
+
+    /* ---- Misc ---- */
+    .text-muted { color: var(--text-muted); font-size: 11px; }
+    .text-accent { color: var(--accent); }
+    .flex-1 { flex: 1; }
+    .gap-8 { gap: 8px; }
+    .mt-8 { margin-top: 8px; }
+    .mt-12 { margin-top: 12px; }
+    .mb-8 { margin-bottom: 8px; }
   </style>
 </head>
 <body>
 
-<div class="tabs">
-  <div class="tab active" data-panel="pets">宠物</div>
-  <div class="tab" data-panel="appearance">外观</div>
-  <div class="tab" data-panel="chat">聊天</div>
-  <div class="tab" data-panel="settings">设置</div>
-</div>
+<div class="app">
+  <!-- Header -->
+  <div class="app-header">
+    <div class="app-logo">&#x1f43e;</div>
+    <span class="app-title">AgentPet</span>
+    <span class="app-version">v2.0</span>
+    <div class="app-status">
+      <div class="app-status-dot"></div>
+      <span id="header-pet-count">0 只宠物</span>
+    </div>
+  </div>
 
-<!-- ========== Pets Panel ========== -->
-<div class="panel active" id="panel-pets">
-  <div class="card">
-    <div class="card-title">当前宠物</div>
-    <div id="pet-list">加载中...</div>
-    <div style="margin-top:10px;display:flex;gap:6px;flex-wrap:wrap;">
-      <button class="btn-accent btn-sm" onclick="createPet('companion')">+ 小伙伴</button>
-      <button class="btn-blue btn-sm" onclick="createPet('assistant')">+ 小助手</button>
-      <button class="btn-ghost btn-sm" onclick="createPet('butler')">+ 管家</button>
-      <button class="btn-ghost btn-sm" onclick="createPet('cheerleader')">+ 鼓励师</button>
+  <!-- Tabs -->
+  <div class="tabs">
+    <div class="tab active" data-panel="pets">
+      <span class="tab-icon">&#x1f43e;</span>宠物
+    </div>
+    <div class="tab" data-panel="appearance">
+      <span class="tab-icon">&#x1f3a8;</span>外观
+    </div>
+    <div class="tab" data-panel="chat">
+      <span class="tab-icon">&#x1f4ac;</span>聊天
+    </div>
+    <div class="tab" data-panel="settings">
+      <span class="tab-icon">&#x2699;</span>设置
     </div>
   </div>
-</div>
 
-<!-- ========== Appearance Panel ========== -->
-<div class="panel" id="panel-appearance">
-  <div class="card">
-    <div class="card-title">目标宠物</div>
-    <select id="appearance-pet-select" onchange="onAppearancePetChange()">
-      <option value="">-- 选择宠物 --</option>
-    </select>
-  </div>
-  <div class="card">
-    <div class="card-title">窗口尺寸</div>
-    <div class="row"><span style="font-size:11px;">宽度</span><span class="val" id="size-w-val">280</span></div>
-    <input type="range" id="size-w" min="120" max="600" value="280" oninput="onSizeChange()">
-    <div class="row" style="margin-top:6px;"><span style="font-size:11px;">高度</span><span class="val" id="size-h-val">350</span></div>
-    <input type="range" id="size-h" min="150" max="700" value="350" oninput="onSizeChange()">
-    <div style="margin-top:8px;">
-      <button class="btn-accent btn-sm" onclick="applySize()">应用尺寸</button>
-      <button class="btn-ghost btn-sm" onclick="resetSize()">重置</button>
-    </div>
-  </div>
-  <div class="card">
-    <div class="card-title">Live2D 模型</div>
-    <select id="model-select" onchange="onModelSelect()">
-      <option value="">-- 选择模型 --</option>
-    </select>
-    <div style="margin-top:8px; font-size:11px; color:var(--text2);" id="model-info"></div>
-    <button class="btn-accent btn-sm" style="margin-top:6px;" onclick="applyModel()">切换模型</button>
-  </div>
-</div>
+  <!-- Content -->
+  <div class="content">
 
-<!-- ========== Chat Panel ========== -->
-<div class="panel" id="panel-chat" data-flex="1">
-  <!-- Left: contact list -->
-  <div style="width:35%;display:flex;flex-direction:column;border-right:1px solid var(--border);overflow:hidden;">
-    <div style="padding:12px;font-size:13px;font-weight:600;color:var(--text);border-bottom:1px solid var(--border);flex-shrink:0;">
-      宠物列表
+    <!-- ================================ Pets Panel ================================ -->
+    <div class="panel active" id="panel-pets">
+      <div class="card">
+        <div class="card-header">
+          <div class="card-icon red">&#x1f43e;</div>
+          <div>
+            <div class="card-title">当前宠物</div>
+            <div class="card-subtitle" id="pet-count-subtitle">管理所有桌面宠物实例</div>
+          </div>
+        </div>
+        <div id="pet-list">
+          <div class="empty-state">
+            <div class="empty-state-icon">&#x1f43e;</div>
+            <div class="empty-state-title">还没有宠物</div>
+            <div class="empty-state-desc">点击下方按钮创建你的第一只桌面宠物</div>
+          </div>
+        </div>
+        <div class="card-divider"></div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button class="btn-primary btn-sm" onclick="createPet('companion')">&#x1f436; 小伙伴</button>
+          <button class="btn-secondary btn-sm" onclick="createPet('assistant')">&#x1f916; 小助手</button>
+          <button class="btn-ghost btn-sm" onclick="createPet('butler')">&#x1f3a9; 管家</button>
+          <button class="btn-ghost btn-sm" onclick="createPet('cheerleader')">&#x1f389; 鼓励师</button>
+          <button class="btn-ghost btn-sm" onclick="createPet('researcher')">&#x1f50d; 研究员</button>
+        </div>
+      </div>
     </div>
-    <div id="chat-contact-list" style="flex:1;overflow-y:auto;">
-      <div style="color:var(--text2);font-size:12px;text-align:center;padding:20px;">暂无宠物</div>
+
+    <!-- ================================ Appearance Panel ================================ -->
+    <div class="panel" id="panel-appearance">
+      <div class="card">
+        <div class="card-header">
+          <div class="card-icon amber">&#x1f3af;</div>
+          <div>
+            <div class="card-title">目标宠物</div>
+            <div class="card-subtitle">选择要调整外观的宠物</div>
+          </div>
+        </div>
+        <select id="appearance-pet-select" onchange="onAppearancePetChange()">
+          <option value="">-- 选择宠物 --</option>
+        </select>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <div class="card-icon blue">&#x2b50;</div>
+          <div>
+            <div class="card-title">窗口尺寸</div>
+            <div class="card-subtitle">拖动滑块或直接输入数值</div>
+          </div>
+        </div>
+        <div class="form-row">
+          <span class="form-label">宽度</span>
+          <input type="range" id="size-w" min="120" max="600" value="280" oninput="onSizeChange()" style="flex:1;">
+          <span class="value-chip" id="size-w-val">280</span>
+        </div>
+        <div class="form-row mt-8">
+          <span class="form-label">高度</span>
+          <input type="range" id="size-h" min="150" max="700" value="350" oninput="onSizeChange()" style="flex:1;">
+          <span class="value-chip" id="size-h-val">350</span>
+        </div>
+        <div class="mt-12" style="display:flex;gap:8px;">
+          <button class="btn-primary btn-sm" onclick="applySize()">应用尺寸</button>
+          <button class="btn-ghost btn-sm" onclick="resetSize()">重置默认</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <div class="card-icon purple">&#x1f3ac;</div>
+          <div>
+            <div class="card-title">Live2D 模型</div>
+            <div class="card-subtitle">切换宠物的外观模型</div>
+          </div>
+        </div>
+        <select id="model-select" onchange="onModelSelect()">
+          <option value="">-- 选择模型 --</option>
+        </select>
+        <div class="text-muted mt-8" id="model-info"></div>
+        <button class="btn-primary btn-sm mt-8" onclick="applyModel()">切换模型</button>
+
+        <!-- VRM animation config (visible when a VRM model is selected) -->
+        <div id="vrm-anim-config" style="display:none; margin-top: 12px; border-top: 1px solid var(--border); padding-top: 12px;">
+          <div style="font-weight: 600; font-size: 13px; margin-bottom: 8px;">VRM 动画配置</div>
+
+          <!-- Idle animation -->
+          <div style="margin-bottom: 8px;">
+            <label style="font-size: 12px; color: var(--text-muted);">待机动画</label>
+            <select id="idle-anim-select" onchange="onIdleAnimChange()" style="width:100%; margin-top: 4px;">
+              <option value="procedural">程序化空闲动画 (默认)</option>
+            </select>
+          </div>
+
+          <!-- Action animation mapping -->
+          <div style="margin-bottom: 8px;">
+            <label style="font-size: 12px; color: var(--text-muted);">动作动画映射 (状态 → .vrma 文件)</label>
+            <div id="action-anim-list" style="margin-top: 4px; font-size: 12px; color: var(--text-muted);">
+              选择 VRM 模型后可配置
+            </div>
+          </div>
+
+          <button class="btn-primary btn-sm mt-8" onclick="applyAnimConfig()">应用动画配置</button>
+        </div>
+      </div>
     </div>
-  </div>
-  <!-- Right: chat dialog for selected pet -->
-  <div id="chat-dialog" style="width:65%;display:flex;flex-direction:column;overflow:hidden;">
-    <div id="chat-dialog-placeholder" style="flex:1;display:flex;align-items:center;justify-content:center;color:var(--text2);font-size:13px;">
-      选择一只宠物开始聊天
+
+    <!-- ================================ Chat Panel ================================ -->
+    <div class="panel flex-row" id="panel-chat">
+      <div class="chat-layout" style="width:100%;">
+        <!-- Left sidebar: contact list -->
+        <div class="chat-sidebar">
+          <div class="chat-sidebar-header">
+            &#x1f4ac; 宠物列表
+            <span class="chat-sidebar-count" id="chat-contact-count">0</span>
+          </div>
+          <div class="chat-contact-list" id="chat-contact-list">
+            <div class="empty-state">
+              <div class="empty-state-icon">&#x1f4ad;</div>
+              <div class="empty-state-title">暂无宠物</div>
+              <div class="empty-state-desc">先在宠物面板创建一只宠物</div>
+            </div>
+          </div>
+        </div>
+        <!-- Right: chat dialog -->
+        <div class="chat-dialog" id="chat-dialog">
+          <div class="chat-dialog-placeholder" id="chat-dialog-placeholder">
+            <div class="chat-dialog-placeholder-icon">&#x1f4ac;</div>
+            <div style="font-size:14px;font-weight:500;">选择一只宠物开始聊天</div>
+            <div style="font-size:12px;color:var(--text-muted);">点击左侧宠物即可开始对话</div>
+          </div>
+          <div class="chat-dialog-content" id="chat-dialog-content" style="display:none;">
+            <div class="chat-dialog-header" id="chat-dialog-header"></div>
+            <div class="chat-dialog-messages" id="chat-dialog-messages"></div>
+            <div class="chat-input-row">
+              <input type="text" id="chat-dialog-input" placeholder="输入消息..." onkeydown="if(event.key==='Enter')sendChatDialog()">
+              <button class="btn-primary btn-sm" onclick="sendChatDialog()">发送</button>
+            </div>
+          </div>
+        </div>
+      </div>
     </div>
-    <div id="chat-dialog-content" style="flex:1;display:none;flex-direction:column;min-height:0;">
-      <div id="chat-dialog-header" style="padding:10px 14px;font-size:13px;font-weight:600;border-bottom:1px solid var(--border);flex-shrink:0;"></div>
-      <div id="chat-dialog-messages" style="flex:1;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:8px;"></div>
-      <div class="chat-input-row" style="padding:10px;border-top:1px solid var(--border);flex-shrink:0;">
-        <input type="text" id="chat-dialog-input" placeholder="输入消息..." onkeydown="if(event.key==='Enter')sendChatDialog()" style="flex:1;">
-        <button class="btn-accent btn-sm" onclick="sendChatDialog()">发送</button>
+
+    <!-- ================================ Settings Panel ================================ -->
+    <div class="panel" id="panel-settings">
+      <div class="settings-grid">
+        <!-- LLM Config -->
+        <div class="card">
+          <div class="card-header">
+            <div class="card-icon blue">&#x1f9e0;</div>
+            <div>
+              <div class="card-title">LLM 配置</div>
+              <div class="card-subtitle">AI 大语言模型设置</div>
+            </div>
+          </div>
+          <div class="form-group">
+            <label class="form-label">提供商</label>
+            <select id="llm-provider">
+              <option value="deepseek">DeepSeek</option>
+              <option value="openai">OpenAI</option>
+              <option value="anthropic">Anthropic</option>
+              <option value="ollama">Ollama (本地)</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label">模型名称</label>
+            <input type="text" id="llm-model" value="deepseek-chat">
+          </div>
+          <div class="form-group">
+            <label class="form-label">API Key</label>
+            <input type="password" id="llm-apikey" placeholder="sk-...">
+          </div>
+          <div style="display:flex;align-items:center;gap:10px;">
+            <button class="btn-primary btn-sm" onclick="saveLLM()">保存配置</button>
+            <span class="status-saved" id="save-status">&#x2713; 已保存</span>
+          </div>
+        </div>
+
+        <!-- Coordinator Strategy -->
+        <div class="card">
+          <div class="card-header">
+            <div class="card-icon green">&#x1f91d;</div>
+            <div>
+              <div class="card-title">协调策略</div>
+              <div class="card-subtitle">多宠物协作时的决策方式</div>
+            </div>
+          </div>
+          <div class="form-group">
+            <label class="form-label">策略模式</label>
+            <select id="coord-strategy">
+              <option value="democratic">&#x1f5f3; 民主协商 — 宠物投票决定</option>
+              <option value="central">&#x1f3af; 中央协调 — 主控统一调度</option>
+            </select>
+          </div>
+          <button class="btn-primary btn-sm" onclick="applyStrategy()">应用策略</button>
+        </div>
+
+        <!-- Mouse Interaction -->
+        <div class="card" style="grid-column: 1 / -1;">
+          <div class="card-header">
+            <div class="card-icon red">&#x1f5b1;</div>
+            <div>
+              <div class="card-title">鼠标交互配置</div>
+              <div class="card-subtitle">点击 Live2D 宠物时触发的动作</div>
+            </div>
+          </div>
+          <div class="form-row mb-8">
+            <span class="form-label">目标宠物</span>
+            <select id="mouse-pet-select" onchange="onMousePetChange()" style="flex:1;">
+              <option value="">-- 选择宠物以加载动作列表 --</option>
+            </select>
+            <button class="btn-ghost btn-sm" onclick="loadMouseMotions()">刷新动作列表</button>
+          </div>
+          <div class="text-muted mb-8" id="mouse-model-info"></div>
+          <div class="form-row mb-8">
+            <span class="form-label">单击</span>
+            <select id="click-type" onchange="onMouseConfigChange()" style="width:110px;">
+              <option value="motion">播放动作</option>
+              <option value="chat">打开聊天</option>
+              <option value="none">无动作</option>
+            </select>
+            <select id="click-motion" onchange="onMouseConfigChange()" style="flex:1;">
+              <option value="">-- 先加载动作列表 --</option>
+            </select>
+          </div>
+          <div style="display:flex;gap:8px;align-items:center;">
+            <button class="btn-primary btn-sm" onclick="saveMouseConfig()">保存鼠标配置</button>
+            <button class="btn-ghost btn-sm" onclick="loadMouseConfig()">加载当前配置</button>
+            <button class="btn-danger btn-sm" onclick="resetMouseConfig()" style="margin-left:auto;">重置为默认</button>
+            <span class="status-saved" id="mouse-save-status">&#x2713; 已保存</span>
+          </div>
+        </div>
+
+        <!-- Motion Descriptions -->
+        <div class="card" style="grid-column: 1 / -1;">
+          <div class="card-header">
+            <div class="card-icon purple">&#x1f3ac;</div>
+            <div>
+              <div class="card-title">动作描述配置 (Agent Tool)</div>
+              <div class="card-subtitle">LLM 会根据这些描述自动选择合适的动作</div>
+            </div>
+          </div>
+          <div class="form-row mb-8">
+            <select id="motion-desc-pet-select" style="flex:1;">
+              <option value="">-- 选择宠物以扫描动作 --</option>
+            </select>
+            <button class="btn-secondary btn-sm" onclick="autoLoadMotions()">从模型加载动作</button>
+          </div>
+          <div class="text-muted mb-8" id="motion-desc-model-info"></div>
+
+          <div class="motion-desc-header">
+            <span>动作名称</span><span>描述（外观）</span><span>使用场景</span><span></span>
+          </div>
+          <div id="motion-desc-list"></div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;" class="mt-12">
+            <button class="btn-ghost btn-sm" onclick="addMotionDescRow()">+ 手动添加</button>
+            <button class="btn-primary btn-sm" onclick="saveMotionDescriptions()">保存</button>
+            <button class="btn-ghost btn-sm" onclick="loadMotionDescriptions()">加载已保存</button>
+            <span class="status-saved" id="motion-desc-save-status">&#x2713; 已保存</span>
+          </div>
+        </div>
       </div>
     </div>
   </div>
 </div>
 
-<!-- ========== Settings Panel ========== -->
-<div class="panel" id="panel-settings">
-  <!-- LLM Config -->
-  <div class="card">
-    <div class="card-title">LLM 配置</div>
-    <div class="row" style="margin-bottom:8px;">
-      <span style="font-size:11px;width:60px;">提供商</span>
-      <select id="llm-provider" style="flex:1;">
-        <option value="deepseek">DeepSeek</option>
-        <option value="openai">OpenAI</option>
-        <option value="anthropic">Anthropic</option>
-        <option value="ollama">Ollama (本地)</option>
-      </select>
-    </div>
-    <div class="row" style="margin-bottom:8px;">
-      <span style="font-size:11px;width:60px;">模型</span>
-      <input type="text" id="llm-model" value="deepseek-chat" style="flex:1;">
-    </div>
-    <div class="row" style="margin-bottom:8px;">
-      <span style="font-size:11px;width:60px;">API Key</span>
-      <input type="text" id="llm-apikey" placeholder="sk-..." style="flex:1;">
-    </div>
-    <button class="btn-accent btn-sm" onclick="saveLLM()">保存</button>
-    <span id="save-status" style="font-size:11px;color:var(--green);margin-left:8px;display:none;">已保存</span>
-  </div>
-
-  <!-- Coordinator Strategy -->
-  <div class="card">
-    <div class="card-title">协调策略</div>
-    <select id="coord-strategy">
-      <option value="democratic">民主协商</option>
-      <option value="central">中央协调</option>
-    </select>
-    <button class="btn-blue btn-sm" style="margin-left:8px;" onclick="applyStrategy()">应用</button>
-  </div>
-
-  <!-- Mouse Interaction Config -->
-  <div class="card">
-    <div class="card-title">鼠标交互配置</div>
-    <div style="font-size:11px;color:var(--text2);margin-bottom:6px;">配置单击 Live2D 宠物时触发的动作</div>
-
-    <div class="row" style="margin-bottom:10px;gap:6px;">
-      <span style="font-size:11px;">目标宠物:</span>
-      <select id="mouse-pet-select" onchange="onMousePetChange()" style="flex:1;">
-        <option value="">-- 选择宠物以加载动作列表 --</option>
-      </select>
-      <button class="btn-ghost btn-sm" onclick="loadMouseMotions()">刷新动作列表</button>
-    </div>
-    <div id="mouse-model-info" style="font-size:10px;color:var(--text2);margin-bottom:10px;"></div>
-
-    <div style="margin-bottom:10px;">
-      <span style="font-size:11px;display:inline-block;width:70px;">单击 (Click)</span>
-      <select id="click-type" onchange="onMouseConfigChange()" style="width:110px;">
-        <option value="motion">播放动作</option>
-        <option value="chat">打开聊天</option>
-        <option value="none">无动作</option>
-      </select>
-      <select id="click-motion" onchange="onMouseConfigChange()" style="width:150px;margin-left:2px;">
-        <option value="">-- 先加载动作列表 --</option>
-      </select>
-    </div>
-
-    <div style="margin-top:8px;display:flex;gap:6px;">
-      <button class="btn-accent btn-sm" onclick="saveMouseConfig()">保存鼠标配置</button>
-      <button class="btn-ghost btn-sm" onclick="loadMouseConfig()">加载当前配置</button>
-      <button class="btn-danger btn-sm" onclick="resetMouseConfig()" style="margin-left:auto;">重置为默认</button>
-    </div>
-    <div style="margin-top:6px;font-size:11px;color:var(--green);display:none;" id="mouse-save-status">已保存</div>
-  </div>
-
-  <!-- Motion Descriptions -->
-  <div class="card">
-    <div class="card-title">动作描述配置 (Agent Tool)</div>
-    <div style="font-size:11px;color:var(--text2);margin-bottom:8px;">
-      从模型自动加载已有动作，然后填写描述和使用场景。LLM 对话时会根据这些描述自动选择合适的动作触发。
-    </div>
-
-    <div class="row" style="margin-bottom:8px;gap:6px;">
-      <select id="motion-desc-pet-select" style="flex:1;">
-        <option value="">-- 选择宠物以扫描动作 --</option>
-      </select>
-      <button class="btn-blue btn-sm" onclick="autoLoadMotions()">从模型加载动作</button>
-    </div>
-    <div id="motion-desc-model-info" style="font-size:10px;color:var(--text2);margin-bottom:8px;"></div>
-
-    <div id="motion-desc-list" style="margin-bottom:8px;"></div>
-    <div style="display:flex;gap:6px;flex-wrap:wrap;">
-      <button class="btn-ghost btn-sm" onclick="addMotionDescRow()">+ 手动添加</button>
-      <button class="btn-accent btn-sm" onclick="saveMotionDescriptions()">保存</button>
-      <button class="btn-ghost btn-sm" onclick="loadMotionDescriptions()">加载已保存</button>
-    </div>
-    <div style="margin-top:6px;font-size:11px;color:var(--green);display:none;" id="motion-desc-save-status">已保存</div>
-  </div>
-</div>
+<!-- Toast container -->
+<div class="toast-container" id="toast-container"></div>
 
 <script src="control-panel-web.js"></script>
 </body>

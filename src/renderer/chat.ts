@@ -19,6 +19,7 @@
   var inputEl = document.getElementById('msg-input');
   var sendBtn = document.getElementById('send-btn');
   var statusEl = document.getElementById('pet-status');
+  var statusDot = document.getElementById('pet-status-dot');
 
   // ---- Init ----
   api.onInit(function (data) {
@@ -28,15 +29,19 @@
 
     document.title = petName + ' - Chat';
     document.getElementById('pet-name').textContent = petName;
+
     var avatar = document.getElementById('pet-avatar');
     avatar.style.background = petColor;
     avatar.textContent = petName[0] || '宠';
 
-    document.querySelectorAll('.pet-avatar-bg').forEach(function (el) {
-      el.style.background = petColor;
-    });
     document.documentElement.style.setProperty('--pet-color', petColor);
     sendBtn.style.background = petColor;
+
+    // Update all pet-avatar colored elements
+    var petAvatars = document.querySelectorAll('.pet-avatar-bg, .msg-avatar.pet-avatar');
+    petAvatars.forEach(function (el) {
+      el.style.background = petColor;
+    });
 
     // Load existing conversation history
     api.getHistory(petId).then(function (msgs) {
@@ -56,18 +61,29 @@
   api.onResponse(function (data) {
     removeTypingIndicator();
     isThinking = false;
+    updateStatus('online');
     updateSendButton();
-    statusEl.textContent = '在线';
     addMessage('pet', data.text);
   });
 
   api.onError(function (data) {
     removeTypingIndicator();
     isThinking = false;
+    updateStatus('online');
     updateSendButton();
-    statusEl.textContent = '在线';
     addMessage('pet', '抱歉，出错了：' + data.text);
   });
+
+  // ---- Status ----
+  function updateStatus(state) {
+    if (state === 'thinking') {
+      statusEl.textContent = '思考中...';
+      statusDot.className = 'pet-status-dot thinking';
+    } else {
+      statusEl.textContent = '在线';
+      statusDot.className = 'pet-status-dot';
+    }
+  }
 
   // ---- Send ----
   function sendMessage() {
@@ -77,13 +93,13 @@
     inputEl.value = '';
     addMessage('user', text);
     setThinking(true);
-    statusEl.textContent = '思考中...';
+    updateStatus('thinking');
 
     api.send(petId, text).catch(function (err) {
       removeTypingIndicator();
       isThinking = false;
+      updateStatus('online');
       updateSendButton();
-      statusEl.textContent = '在线';
       addMessage('pet', '发送失败：' + err.message);
     });
   }
@@ -93,24 +109,28 @@
     var row = document.createElement('div');
     row.className = 'msg-row ' + role;
 
+    // Avatar
     var avatar = document.createElement('div');
     avatar.className = 'msg-avatar ' + role + '-avatar';
-    avatar.style.background = role === 'user' ? '#42a5f5' : petColor;
+    avatar.style.background = role === 'user' ? '#5b9bd5' : petColor;
     avatar.textContent = role === 'user' ? '我' : (petName[0] || '宠');
     row.appendChild(avatar);
 
-    var wrapper = document.createElement('div');
+    // Body
+    var body = document.createElement('div');
+    body.className = 'msg-body';
+
     var bubble = document.createElement('div');
     bubble.className = 'msg-bubble';
     bubble.textContent = text;
-    wrapper.appendChild(bubble);
+    body.appendChild(bubble);
 
     var time = document.createElement('div');
     time.className = 'msg-time';
     time.textContent = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-    wrapper.appendChild(time);
+    body.appendChild(time);
 
-    row.appendChild(wrapper);
+    row.appendChild(body);
     messagesEl.appendChild(row);
     messagesEl.scrollTop = messagesEl.scrollHeight;
   }
@@ -128,6 +148,9 @@
       avatar.textContent = petName[0] || '宠';
       row.appendChild(avatar);
 
+      var body = document.createElement('div');
+      body.className = 'msg-body';
+
       var indicator = document.createElement('div');
       indicator.className = 'msg-bubble typing-indicator';
       for (var i = 0; i < 3; i++) {
@@ -135,7 +158,8 @@
         dot.className = 'typing-dot';
         indicator.appendChild(dot);
       }
-      row.appendChild(indicator);
+      body.appendChild(indicator);
+      row.appendChild(body);
       messagesEl.appendChild(row);
       messagesEl.scrollTop = messagesEl.scrollHeight;
     }

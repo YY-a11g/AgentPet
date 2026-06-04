@@ -18,10 +18,30 @@ async function api(method: string, path: string, body?: any): Promise<any> {
 }
 
 // ============================================================
+// Toast system
+// ============================================================
+function showToast(message: string, type: 'success' | 'error' | 'info' = 'success'): void {
+  const container = document.getElementById('toast-container')!;
+  const toast = document.createElement('div');
+  toast.className = 'toast ' + type;
+  const icons: Record<string, string> = { success: '✓', error: '✗', info: 'ℹ' };
+  toast.innerHTML = '<span>' + icons[type] + '</span><span>' + message + '</span>';
+  container.appendChild(toast);
+
+  setTimeout(() => {
+    toast.classList.add('removing');
+    setTimeout(() => toast.remove(), 250);
+  }, 2800);
+}
+
+// ============================================================
 // State
 // ============================================================
 let pets: any[] = [];
-let models: { name: string; path: string }[] = [];
+let models: { name: string; path: string; modelType: string }[] = [];
+let modelAnimations: { name: string; path: string; source: string }[] = [];
+// State → animation mapping being configured
+let actionAnimMap: Record<string, string> = {};
 let activePetId: string = '';
 
 // ---- Mouse config state ----
@@ -39,25 +59,21 @@ document.querySelectorAll('.tab').forEach(tab => {
     document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
     document.querySelectorAll('.panel').forEach(p => {
       p.classList.remove('active');
-      // Reset inline display for flex panels
       (p as HTMLElement).style.display = '';
     });
     tab.classList.add('active');
-    const panel = document.getElementById('panel-' + (tab as HTMLElement).dataset.panel);
+    const panelName = (tab as HTMLElement).dataset.panel;
+    const panel = document.getElementById('panel-' + panelName);
     if (panel) {
       panel.classList.add('active');
       // Chat panel uses flex layout
-      if (panel.dataset.flex) {
+      if (panel.classList.contains('flex-row')) {
         panel.style.display = 'flex';
-        panel.style.flexDirection = 'row';
-        panel.style.height = '100%';
-        panel.style.gap = '0';
-        panel.style.padding = '0';
       }
     }
-    if ((tab as HTMLElement).dataset.panel === 'appearance') refreshModels();
-    if ((tab as HTMLElement).dataset.panel === 'chat') renderContactList();
-    if ((tab as HTMLElement).dataset.panel === 'settings') { loadMouseConfig(); loadMotionDescriptions(); }
+    if (panelName === 'appearance') refreshModels();
+    if (panelName === 'chat') renderContactList();
+    if (panelName === 'settings') { loadMouseConfig(); loadMotionDescriptions(); }
   });
 });
 
@@ -69,6 +85,7 @@ async function loadPets() {
   renderPetList();
   updatePetSelects();
   renderContactList();
+  updateHeaderCount();
 }
 
 async function loadModels() {
@@ -91,26 +108,52 @@ async function loadLLMConfig() {
   } catch (e) { /* ignore */ }
 }
 
+function updateHeaderCount() {
+  const el = document.getElementById('header-pet-count');
+  if (el) el.textContent = pets.length + ' 只宠物';
+  const subtitle = document.getElementById('pet-count-subtitle');
+  if (subtitle) {
+    subtitle.textContent = pets.length > 0
+      ? '已启动 ' + pets.length + ' 个宠物实例'
+      : '管理所有桌面宠物实例';
+  }
+}
+
 // ============================================================
-// Pet list rendering
+// Pet list rendering (card-based)
 // ============================================================
 function renderPetList() {
   const el = document.getElementById('pet-list')!;
   if (pets.length === 0) {
-    el.innerHTML = '<div style="color:var(--text2);font-size:12px;">暂无宠物</div>';
+    el.innerHTML = '<div class="empty-state">' +
+      '<div class="empty-state-icon">\u{1f43e}</div>' +
+      '<div class="empty-state-title">还没有宠物</div>' +
+      '<div class="empty-state-desc">点击下方按钮创建你的第一只桌面宠物</div>' +
+      '</div>';
     return;
   }
-  el.innerHTML = pets.map(p => `
-    <div class="pet-item">
-      <div class="pet-dot ${p.state === 'executing' ? 'busy' : 'idle'}"></div>
-      <div class="spacer">
-        <div class="pet-name">${esc(p.name)}</div>
-        <div class="pet-role">${esc(p.role)} · ${esc(p.state)}</div>
-      </div>
-      <button class="btn-ghost btn-xs" onclick="focusPet('${esc(p.petId)}')">聚焦</button>
-      <button class="btn-accent btn-xs" onclick="destroyPet('${esc(p.petId)}')">删除</button>
-    </div>
-  `).join('');
+  el.innerHTML = '<div class="pet-grid">' + pets.map(p => {
+    const stateClass = p.state === 'executing' ? 'busy' : 'idle';
+    const stateLabel = p.state === 'executing' ? '工作中' : '空闲';
+    const initials = esc(p.name.slice(0, 2));
+    const roleClass = escAttr(p.role);
+    return '<div class="pet-card">' +
+      '<div class="pet-card-top">' +
+        '<div class="pet-avatar ' + roleClass + '">' + initials + '</div>' +
+        '<div class="pet-info">' +
+          '<div class="pet-name">' + esc(p.name) + '</div>' +
+          '<div class="pet-role">' + esc(p.role) + '</div>' +
+        '</div>' +
+        '<span class="pet-state ' + stateClass + '">' +
+          '<span class="pet-state-dot"></span>' + stateLabel +
+        '</span>' +
+      '</div>' +
+      '<div class="pet-card-actions">' +
+        '<button class="btn-ghost btn-xs" onclick="focusPet(\'' + escAttr(p.petId) + '\')">\u{1f4cc} 聚焦</button>' +
+        '<button class="btn-danger btn-xs" onclick="destroyPet(\'' + escAttr(p.petId) + '\')">✕ 删除</button>' +
+      '</div>' +
+    '</div>';
+  }).join('') + '</div>';
 }
 
 function updatePetSelects() {
@@ -120,7 +163,7 @@ function updatePetSelects() {
     if (!sel) continue;
     const current = sel.value;
     sel.innerHTML = '<option value="">-- 选择宠物 --</option>' +
-      pets.map(p => `<option value="${escAttr(p.petId)}">${esc(p.name)} (${esc(p.role)})</option>`).join('');
+      pets.map(p => '<option value="' + escAttr(p.petId) + '">' + esc(p.name) + ' (' + esc(p.role) + ')</option>').join('');
     if (current && pets.find(p => p.petId === current)) sel.value = current;
     else if (pets.length > 0) sel.value = pets[0].petId;
   }
@@ -134,7 +177,10 @@ function updatePetSelects() {
 function renderModelSelect() {
   const sel = document.getElementById('model-select') as HTMLSelectElement;
   sel.innerHTML = '<option value="">-- 选择模型 --</option>' +
-    models.map(m => `<option value="${esc(m.path)}">${esc(m.name)}</option>`).join('');
+    models.map(m => {
+      const typeLabel = m.modelType === '3d-vrm' ? '[3D VRM]' : '[Live2D]';
+      return '<option value="' + esc(m.path) + '">' + typeLabel + ' ' + esc(m.name) + '</option>';
+    }).join('');
 }
 
 // ============================================================
@@ -144,8 +190,9 @@ async function createPet(role: string) {
   try {
     await api('POST', '/api/pets', { role });
     await loadPets();
+    showToast('宠物创建成功', 'success');
   } catch (e: any) {
-    alert('创建失败: ' + e.message);
+    showToast('创建失败: ' + e.message, 'error');
   }
 }
 
@@ -154,12 +201,12 @@ async function destroyPet(petId: string) {
   await api('DELETE', '/api/pets/' + encodeURIComponent(petId));
   if (activePetId === petId) activePetId = '';
   await loadPets();
+  showToast('宠物已删除', 'info');
 }
 
 async function focusPet(petId: string) {
   await api('POST', '/api/pets/' + encodeURIComponent(petId) + '/focus');
 }
-
 
 // ============================================================
 // Appearance — size
@@ -188,10 +235,11 @@ function onSizeChange() {
 }
 
 async function applySize() {
-  if (!activePetId) return;
+  if (!activePetId) { showToast('请先选择宠物', 'error'); return; }
   const w = parseInt((document.getElementById('size-w') as HTMLInputElement).value);
   const h = parseInt((document.getElementById('size-h') as HTMLInputElement).value);
   await api('POST', '/api/pets/' + encodeURIComponent(activePetId) + '/resize', { width: w, height: h });
+  showToast('尺寸已应用', 'success');
 }
 
 function resetSize() {
@@ -214,17 +262,107 @@ async function refreshModels() {
 function onModelSelect() {
   const modelPath = (document.getElementById('model-select') as HTMLSelectElement).value;
   const model = models.find(m => m.path === modelPath);
-  (document.getElementById('model-info')!).textContent = model ? `路径: ${model.path}` : '';
+  const typeLabel = model?.modelType === '3d-vrm' ? '3D VRM' : model?.modelType === 'live2d-cubism' ? 'Live2D' : '';
+  (document.getElementById('model-info')!).textContent = model
+    ? (typeLabel ? '[' + typeLabel + '] ' : '') + '路径: ' + model.path
+    : '';
+
+  // Show VRM animation config for VRM models
+  const animCfg = document.getElementById('vrm-anim-config')!;
+  if (model?.modelType === '3d-vrm') {
+    animCfg.style.display = 'block';
+    loadModelAnimations(modelPath);
+  } else {
+    animCfg.style.display = 'none';
+  }
+}
+
+async function loadModelAnimations(modelPath: string) {
+  try {
+    modelAnimations = await api('GET', '/api/animations?model=' + encodeURIComponent(modelPath));
+  } catch (_) {
+    modelAnimations = [];
+  }
+  renderIdleSelect();
+  renderActionAnimList();
+}
+
+function renderIdleSelect() {
+  const sel = document.getElementById('idle-anim-select') as HTMLSelectElement;
+  sel.innerHTML = '<option value="procedural">程序化空闲动画 (默认)</option>' +
+    modelAnimations.map(a =>
+      '<option value="' + esc(a.path) + '">' + esc(a.name) + ' [' + a.source + ']</option>'
+    ).join('');
+}
+
+const ANIM_STATES = [
+  { key: 'success', label: '成功 (Success)' },
+  { key: 'error', label: '错误 (Error)' },
+  { key: 'surprised', label: '惊讶 (Surprised)' },
+  { key: 'tap', label: '点击 (Tap)' },
+  { key: 'thinking', label: '思考 (Thinking)' },
+  { key: 'speaking', label: '说话 (Speaking)' },
+];
+
+function renderActionAnimList() {
+  const el = document.getElementById('action-anim-list')!;
+  if (modelAnimations.length === 0) {
+    el.innerHTML = '<span class="text-muted">此模型无可用的 .vrma 动作文件</span>';
+    return;
+  }
+  el.innerHTML = ANIM_STATES.map(s => {
+    const curVal = actionAnimMap[s.key] || '';
+    let opts = '<option value="">-- 未映射 --</option>';
+    for (const a of modelAnimations) {
+      const sel = a.path === curVal ? ' selected' : '';
+      opts += '<option value="' + esc(a.path) + '"' + sel + '>' + esc(a.name) + ' [' + a.source + ']</option>';
+    }
+    return '<div style="display:flex; align-items:center; gap:8px; margin-bottom:4px;">' +
+      '<span style="min-width:100px; font-size:12px;">' + esc(s.label) + '</span>' +
+      '<select onchange="onActionAnimChange(\'' + esc(s.key) + '\', this.value)" style="flex:1; font-size:12px;">' + opts + '</select>' +
+      '</div>';
+  }).join('');
+}
+
+function onIdleAnimChange() {
+  // Preview only — saved on apply
+}
+
+function onActionAnimChange(stateKey: string, animPath: string) {
+  if (animPath) {
+    actionAnimMap[stateKey] = animPath;
+  } else {
+    delete actionAnimMap[stateKey];
+  }
+}
+
+async function applyAnimConfig() {
+  if (!activePetId) { showToast('请先选择宠物', 'error'); return; }
+  const idleAnim = (document.getElementById('idle-anim-select') as HTMLSelectElement).value;
+  try {
+    await api('POST', '/api/pets/' + encodeURIComponent(activePetId) + '/anim-config', {
+      idleAnimation: idleAnim,
+      animations: actionAnimMap,
+    });
+    showToast('动画配置已保存', 'success');
+  } catch (e: any) {
+    showToast('保存失败: ' + e.message, 'error');
+  }
 }
 
 async function applyModel() {
-  if (!activePetId) return alert('请先选择宠物');
+  if (!activePetId) { showToast('请先选择宠物', 'error'); return; }
   const modelPath = (document.getElementById('model-select') as HTMLSelectElement).value;
-  if (!modelPath) return alert('请选择模型');
+  if (!modelPath) { showToast('请选择模型', 'error'); return; }
+  const model = models.find(m => m.path === modelPath);
   try {
-    await api('POST', '/api/pets/' + encodeURIComponent(activePetId) + '/model', { path: modelPath });
+    await api('POST', '/api/pets/' + encodeURIComponent(activePetId) + '/model', {
+      path: modelPath,
+      modelType: model?.modelType || 'live2d-cubism',
+    });
+    showToast('模型切换成功', 'success');
   } catch (e: any) {
-    alert('切换失败: ' + e.message);
+    showToast('切换失败: ' + e.message, 'error');
   }
 }
 
@@ -232,31 +370,35 @@ async function applyModel() {
 // Chat — QQ/WeChat style: contact list left, dialog right
 // ============================================================
 
-// Per-pet chat history: Map<petId, {role,text,time}[]>
 const chatHistory: Map<string, { role: string; text: string; time: number }[]> = new Map();
 let activeChatPetId: string = '';
 
-/** Get pet avatar color by role */
 function getRoleColor(role: string): string {
   switch (role) {
-    case 'companion': return '#ff9966';
-    case 'assistant': return '#42a5f5';
-    case 'butler': return '#78909c';
-    case 'researcher': return '#ab47bc';
-    case 'cheerleader': return '#ef5350';
-    default: return '#ff9966';
+    case 'companion': return 'linear-gradient(135deg, #ff9966, #f97316)';
+    case 'assistant': return 'linear-gradient(135deg, #60a5fa, #3b82f6)';
+    case 'butler': return 'linear-gradient(135deg, #78909c, #546e7a)';
+    case 'researcher': return 'linear-gradient(135deg, #c084fc, #a855f7)';
+    case 'cheerleader': return 'linear-gradient(135deg, #f472b6, #ec4899)';
+    default: return 'linear-gradient(135deg, #ff9966, #f97316)';
   }
 }
 
-/** Get initials from pet name */
 function getInitials(name: string): string {
   return name.slice(0, 2);
 }
 
 function renderContactList() {
   const el = document.getElementById('chat-contact-list')!;
+  const countEl = document.getElementById('chat-contact-count');
+  if (countEl) countEl.textContent = String(pets.length);
+
   if (pets.length === 0) {
-    el.innerHTML = '<div style="color:var(--text2);font-size:12px;text-align:center;padding:20px;">暂无宠物</div>';
+    el.innerHTML = '<div class="empty-state">' +
+      '<div class="empty-state-icon">\u{1f4ad}</div>' +
+      '<div class="empty-state-title">暂无宠物</div>' +
+      '<div class="empty-state-desc">先在宠物面板创建一只宠物</div>' +
+      '</div>';
     return;
   }
   el.innerHTML = pets.map(p => {
@@ -264,16 +406,18 @@ function renderContactList() {
     const preview = lastMsg ? lastMsg.text.slice(0, 30) + (lastMsg.text.length > 30 ? '...' : '') : '点击开始聊天';
     const timeStr = lastMsg ? formatChatTime(lastMsg.time) : '';
     const activeClass = p.petId === activeChatPetId ? ' active' : '';
-    return `
-      <div class="contact-item${activeClass}" onclick="selectChatContact('${escAttr(p.petId)}')">
-        <div class="contact-avatar" style="background:${getRoleColor(p.role)};">${esc(getInitials(p.name))}</div>
-        <div class="contact-info">
-          <div class="contact-name">${esc(p.name)}</div>
-          <div class="contact-preview">${esc(preview)}</div>
-        </div>
-        ${timeStr ? `<div class="contact-time">${esc(timeStr)}</div>` : ''}
-      </div>
-    `;
+    const hasUnread = lastMsg && lastMsg.role === 'pet' && p.petId !== activeChatPetId;
+    return '<div class="contact-item' + activeClass + '" onclick="selectChatContact(\'' + escAttr(p.petId) + '\')">' +
+      '<div class="contact-avatar ' + escAttr(p.role) + '">' + esc(getInitials(p.name)) + '</div>' +
+      '<div class="contact-info">' +
+        '<div class="contact-name">' + esc(p.name) + '</div>' +
+        '<div class="contact-preview">' + esc(preview) + '</div>' +
+      '</div>' +
+      '<div class="contact-meta">' +
+        (timeStr ? '<div class="contact-time">' + esc(timeStr) + '</div>' : '') +
+        (hasUnread ? '<div class="contact-badge"></div>' : '') +
+      '</div>' +
+    '</div>';
   }).join('');
 }
 
@@ -291,13 +435,18 @@ async function selectChatContact(petId: string) {
   const pet = pets.find(p => p.petId === petId);
   if (!pet) return;
 
-  // Update contact list highlighting
   renderContactList();
 
-  // Show dialog
-  document.getElementById('chat-dialog-placeholder')!.style.display = 'none';
-  document.getElementById('chat-dialog-content')!.style.display = 'flex';
-  document.getElementById('chat-dialog-header')!.textContent = pet.name + ' (' + pet.role + ')';
+  const placeholder = document.getElementById('chat-dialog-placeholder')!;
+  const content = document.getElementById('chat-dialog-content')!;
+  placeholder.style.display = 'none';
+  content.style.display = 'flex';
+
+  const header = document.getElementById('chat-dialog-header')!;
+  header.innerHTML = '<div class="chat-dialog-header-avatar ' + escAttr(pet.role) + '" style="background:' + getRoleColor(pet.role) + ';">' +
+    esc(getInitials(pet.name)) + '</div>' +
+    '<div><div style="font-size:13px;font-weight:600;">' + esc(pet.name) + '</div>' +
+    '<div style="font-size:10px;color:var(--text-muted);">' + esc(pet.role) + '</div></div>';
 
   // Load shared history from server
   try {
@@ -308,19 +457,20 @@ async function selectChatContact(petId: string) {
     }
   } catch (_) { /* ignore */ }
 
-  // Render messages
   const msgs = chatHistory.get(petId) || [];
   const msgEl = document.getElementById('chat-dialog-messages')!;
   if (msgs.length === 0) {
-    msgEl.innerHTML = '<div style="color:var(--text2);font-size:12px;text-align:center;padding:20px;">开始和 ' + esc(pet.name) + ' 聊天吧</div>';
+    msgEl.innerHTML = '<div style="color:var(--text-muted);font-size:12px;text-align:center;padding:40px 20px;">' +
+      '<div style="font-size:32px;margin-bottom:8px;opacity:0.4;">\u{1f4ac}</div>' +
+      '开始和 ' + esc(pet.name) + ' 聊天吧' +
+      '</div>';
   } else {
     msgEl.innerHTML = msgs.map(m =>
-      '<div class="chat-msg-dialog ' + m.role + '">' + esc(m.text) + '</div>'
+      '<div class="chat-msg ' + m.role + '">' + esc(m.text) + '</div>'
     ).join('');
   }
   msgEl.scrollTop = msgEl.scrollHeight;
 
-  // Focus input
   (document.getElementById('chat-dialog-input') as HTMLInputElement).focus();
 }
 
@@ -330,11 +480,9 @@ async function sendChatDialog() {
   const msg = input.value.trim();
   if (!msg) return;
 
-  // Append user message
   appendDialogMessage('user', msg);
   input.value = '';
 
-  // Send to pet
   try {
     const res = await api('POST', '/api/pets/' + encodeURIComponent(activeChatPetId) + '/chat', { message: msg });
     appendDialogMessage('pet', res.text || '(无回复)');
@@ -344,25 +492,21 @@ async function sendChatDialog() {
 }
 
 function appendDialogMessage(role: string, text: string) {
-  // Store in history
   if (!chatHistory.has(activeChatPetId)) chatHistory.set(activeChatPetId, []);
   chatHistory.get(activeChatPetId)!.push({ role, text, time: Date.now() });
 
-  // Update dialog if visible
   const msgEl = document.getElementById('chat-dialog-messages');
   if (msgEl) {
-    // Remove placeholder if present
     const ph = msgEl.querySelector('div:first-child');
-    if (ph && ph.textContent?.startsWith('开始和')) ph.remove();
+    if (ph && ph.querySelector('[style]')) ph.remove();
 
     const div = document.createElement('div');
-    div.className = 'chat-msg-dialog ' + role;
+    div.className = 'chat-msg ' + role;
     div.textContent = text;
     msgEl.appendChild(div);
     msgEl.scrollTop = msgEl.scrollHeight;
   }
 
-  // Update contact list preview
   renderContactList();
 }
 
@@ -376,16 +520,17 @@ async function saveLLM() {
   try {
     await api('POST', '/api/config/llm', { provider, model, apiKey });
     const status = document.getElementById('save-status')!;
-    status.style.display = 'inline';
-    setTimeout(() => { status.style.display = 'none'; }, 2000);
+    status.classList.add('visible');
+    setTimeout(() => { status.classList.remove('visible'); }, 2000);
   } catch (e: any) {
-    alert('保存失败: ' + e.message);
+    showToast('保存失败: ' + e.message, 'error');
   }
 }
 
 async function applyStrategy() {
   const strategy = (document.getElementById('coord-strategy') as HTMLSelectElement).value;
   await api('POST', '/api/coordinator/strategy', { strategy });
+  showToast('策略已更新', 'success');
 }
 
 // ============================================================
@@ -398,12 +543,10 @@ function onMousePetChange() {
 }
 
 async function loadMouseConfig() {
-  // Load saved mouse config
   try {
     const cfg = await api('GET', '/api/config/mouse');
     if (cfg) setMouseConfigUI(cfg);
   } catch (e: any) { /* ignore */ }
-  // Auto-load motions if a pet is available
   const petId = (document.getElementById('mouse-pet-select') as HTMLSelectElement).value;
   if (petId) loadMouseMotions();
 }
@@ -434,7 +577,6 @@ async function loadMouseMotions() {
     }
 
     populateClickMotionDropdown();
-    // Re-apply current config so the dropdown selects the right motion
     const cfg = await api('GET', '/api/config/mouse');
     if (cfg) setMouseConfigUI(cfg);
   } catch (e: any) {
@@ -507,8 +649,6 @@ function findMotionInGroups(name: string): string | null {
 function onMouseConfigChange() { /* marks dirty */ }
 
 async function saveMouseConfig() {
-  // Load current full config first, then only update the click part
-  // so doubleClick/rightClick settings are preserved.
   let cfg: any;
   try {
     cfg = await api('GET', '/api/config/mouse');
@@ -523,11 +663,11 @@ async function saveMouseConfig() {
   try {
     const res = await api('POST', '/api/config/mouse', cfg);
     const el = document.getElementById('mouse-save-status')!;
-    el.style.display = 'inline';
-    el.textContent = '已保存 (已推送到 ' + (res.broadcastTo || 0) + ' 个窗口)';
-    setTimeout(() => { el.style.display = 'none'; }, 3000);
+    el.classList.add('visible');
+    el.textContent = '✓ 已保存 (已推送到 ' + (res.broadcastTo || 0) + ' 个窗口)';
+    setTimeout(() => { el.classList.remove('visible'); }, 3000);
   } catch (e: any) {
-    alert('保存失败: ' + e.message);
+    showToast('保存失败: ' + e.message, 'error');
   }
 }
 
@@ -537,11 +677,11 @@ async function resetMouseConfig() {
     await api('POST', '/api/config/runtime/reset', { section: 'mouseInteractions' });
     await loadMouseConfig();
     const el = document.getElementById('mouse-save-status')!;
-    el.style.display = 'inline';
-    el.textContent = '已重置为默认值';
-    setTimeout(() => { el.style.display = 'none'; }, 3000);
+    el.classList.add('visible');
+    el.textContent = '✓ 已重置为默认值';
+    setTimeout(() => { el.classList.remove('visible'); }, 3000);
   } catch (e: any) {
-    alert('重置失败: ' + e.message);
+    showToast('重置失败: ' + e.message, 'error');
   }
 }
 
@@ -559,17 +699,15 @@ async function loadMotionDescriptions() {
   } catch (e: any) { /* ignore */ }
 }
 
-/** Scan the selected pet's model and auto-add any motions not yet in the list.
- *  Generates motionName values that work with stateToMotionGroup (e.g. "tap", "flick"). */
 async function autoLoadMotions() {
   const sel = document.getElementById('motion-desc-pet-select') as HTMLSelectElement;
   if (!sel.value && pets.length > 0) sel.value = pets[0].petId;
   const petId = sel.value;
-  if (!petId) { alert('请先选择宠物'); return; }
+  if (!petId) { showToast('请先选择宠物', 'error'); return; }
 
   try {
     const data = await api('GET', '/api/pets/' + encodeURIComponent(petId) + '/motions');
-    if (data.error) { alert('扫描失败: ' + data.error); return; }
+    if (data.error) { showToast('扫描失败: ' + data.error, 'error'); return; }
 
     const groups: Record<string, string[]> = data.groups || {};
     const groupNames = Object.keys(groups);
@@ -578,14 +716,12 @@ async function autoLoadMotions() {
     info.textContent = '模型: ' + (data.modelName || '未知') +
       ' | 动作组: ' + (groupNames.length > 0 ? groupNames.map(g => g || '(default)').join(', ') : '无');
 
-    // Map group name → canonical motion name that stateToMotionGroup understands
     const canonicalName = (group: string): string => {
       const g = group.toLowerCase();
       if (g === 'tap' || g === 'tap@body') return g;
       if (g.startsWith('flick')) return g;
       if (g === 'idle') return 'idle';
       if (g === '') return 'special';
-      // For unknown groups, use the group name directly (findBestMotion will try it)
       return group;
     };
 
@@ -609,28 +745,29 @@ async function autoLoadMotions() {
 
     renderMotionDescList();
     info.textContent += ' | 新增 ' + addedCount + ' 个动作';
+    showToast('已加载 ' + addedCount + ' 个新动作', 'success');
   } catch (e: any) {
-    alert('扫描失败: ' + e.message);
+    showToast('扫描失败: ' + e.message, 'error');
   }
 }
 
 function renderMotionDescList() {
   const container = document.getElementById('motion-desc-list')!;
   if (motionDescList.length === 0) {
-    container.innerHTML = '<div style="font-size:11px;color:var(--text2);">暂无动作描述，选择宠物后点击"从模型加载动作"自动导入</div>';
+    container.innerHTML = '<div class="text-muted" style="padding:12px 0;">暂无动作描述，选择宠物后点击“从模型加载动作”自动导入</div>';
     return;
   }
   container.innerHTML = motionDescList.map((entry, i) =>
     '<div class="motion-desc-row">' +
       '<input value="' + escAttr(entry.motionName || '') + '" ' +
         'onchange="motionDescList[' + i + '].motionName=this.value" ' +
-        'placeholder="动作名" style="font-size:11px;">' +
+        'placeholder="动作名">' +
       '<input value="' + escAttr(entry.description || '') + '" ' +
         'onchange="motionDescList[' + i + '].description=this.value" ' +
-        'placeholder="动作描述（外观）" style="font-size:11px;">' +
+        'placeholder="动作描述（外观）">' +
       '<input value="' + escAttr(entry.usageHint || '') + '" ' +
         'onchange="motionDescList[' + i + '].usageHint=this.value" ' +
-        'placeholder="使用场景（何时触发）" style="font-size:11px;">' +
+        'placeholder="使用场景（何时触发）">' +
       '<button class="btn-danger btn-xs" onclick="motionDescList.splice(' + i + ',1);renderMotionDescList();">✕</button>' +
     '</div>'
   ).join('');
@@ -645,10 +782,10 @@ async function saveMotionDescriptions() {
   try {
     await api('POST', '/api/config/motion-descriptions', motionDescList);
     const el = document.getElementById('motion-desc-save-status')!;
-    el.style.display = 'inline';
-    setTimeout(() => { el.style.display = 'none'; }, 2000);
+    el.classList.add('visible');
+    setTimeout(() => { el.classList.remove('visible'); }, 2000);
   } catch (e: any) {
-    alert('保存失败: ' + e.message);
+    showToast('保存失败: ' + e.message, 'error');
   }
 }
 

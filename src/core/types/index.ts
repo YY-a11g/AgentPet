@@ -39,9 +39,18 @@ export interface SpeechStyle {
 // ---------- Appearance ----------
 export interface AppearanceConfig {
   modelType: ModelType;
-  modelPath: string;           // path to model file or sprite atlas
+  modelPath: string;           // path to model file, folder, or sprite atlas
   scale: number;
-  animations: Record<string, string>;  // state → animation name mapping
+  /** State → animation name mapping (Live2D motion names or VRM .vrma paths). */
+  animations: Record<string, string>;
+
+  // VRM idle animation (optional — falls back to procedural idle)
+  /** Set to 'procedural' (default) or a path to a .vrma file. */
+  idleAnimation?: string;
+  /** Path to per-character animation directory (defaults to model folder). */
+  animationPath?: string;
+  /** Path to shared animation directory for common .vrma files. */
+  sharedAnimationPath?: string;
 }
 
 export type ModelType = '2d-sprite' | '2d-spine' | '3d-gltf' | '3d-vrm' | 'live2d-cubism';
