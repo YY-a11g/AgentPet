@@ -136,12 +136,6 @@ export function registerIPCHandlers(ctx: IPCHandlerContext): void {
     return { success: true };
   });
 
-  ipcMain.handle('window:focus', async (_event, petId: string) => {
-    windowManager.bringToFront(petId);
-    petManager.focusPet(petId);
-    return { success: true };
-  });
-
   ipcMain.handle('window:hide', async (_event, petId: string) => {
     windowManager.hideWindow(petId);
     petManager.setPetVisibility(petId, false);

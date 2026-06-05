@@ -184,6 +184,10 @@ app.whenReady().then(async () => {
   if (migrated > 0) {
     console.log(`[AgentPet] Migrated ${migrated} pet(s) from old electron-store to Pet/ folder`);
   }
+  const folderMigrated = persistence.migrateToFolders();
+  if (folderMigrated > 0) {
+    console.log(`[AgentPet] Migrated ${folderMigrated} pet(s) from flat JSON to Pet/<id>/ folders`);
+  }
   const savedPrefs = persistence.loadPreferences();
   const llmConfig = {
     provider: (savedPrefs.llmProvider || config.llm.provider) as any,

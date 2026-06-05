@@ -6,37 +6,37 @@
   <title>AgentPet 控制台</title>
   <style>
     /* ============================================================
-       Design System — Dark Glassmorphism Theme
+       Design System — Light Clean Theme
        ============================================================ */
     :root {
       /* Background layers */
-      --bg-root: #0b0d17;
-      --bg-elevated: #111827;
-      --bg-surface: #1a1f2e;
-      --bg-card: #1e2435;
-      --bg-input: #151a28;
+      --bg-root: #f1f5f9;
+      --bg-elevated: #ffffff;
+      --bg-surface: #f8fafc;
+      --bg-card: #ffffff;
+      --bg-input: #f1f5f9;
 
       /* Accent */
-      --accent: #f05454;
-      --accent-hover: #ff6b6b;
-      --accent-soft: rgba(240, 84, 84, 0.12);
-      --blue: #60a5fa;
-      --blue-soft: rgba(96, 165, 250, 0.12);
-      --green: #4ade80;
-      --green-soft: rgba(74, 222, 128, 0.12);
-      --amber: #fbbf24;
-      --amber-soft: rgba(251, 191, 36, 0.12);
-      --purple: #c084fc;
-      --purple-soft: rgba(192, 132, 252, 0.12);
+      --accent: #e53e3e;
+      --accent-hover: #c53030;
+      --accent-soft: rgba(229, 62, 62, 0.08);
+      --blue: #3b82f6;
+      --blue-soft: rgba(59, 130, 246, 0.08);
+      --green: #16a34a;
+      --green-soft: rgba(22, 163, 74, 0.08);
+      --amber: #d97706;
+      --amber-soft: rgba(217, 119, 6, 0.08);
+      --purple: #7c3aed;
+      --purple-soft: rgba(124, 58, 237, 0.08);
 
       /* Text */
-      --text-primary: #f1f5f9;
-      --text-secondary: #94a3b8;
-      --text-muted: #64748b;
+      --text-primary: #1e293b;
+      --text-secondary: #475569;
+      --text-muted: #94a3b8;
 
       /* Borders */
-      --border: #1e293b;
-      --border-light: #334155;
+      --border: #e2e8f0;
+      --border-light: #cbd5e1;
 
       /* Spacing & radius */
       --radius-sm: 6px;
@@ -45,10 +45,10 @@
       --radius-xl: 20px;
 
       /* Shadows */
-      --shadow-sm: 0 1px 2px rgba(0,0,0,0.3);
-      --shadow: 0 4px 12px rgba(0,0,0,0.25);
-      --shadow-lg: 0 8px 32px rgba(0,0,0,0.4);
-      --glow-accent: 0 0 20px rgba(240,84,84,0.15);
+      --shadow-sm: 0 1px 2px rgba(0,0,0,0.05);
+      --shadow: 0 4px 12px rgba(0,0,0,0.06);
+      --shadow-lg: 0 8px 32px rgba(0,0,0,0.1);
+      --glow-accent: 0 0 20px rgba(229,62,62,0.1);
 
       /* Transitions */
       --ease: cubic-bezier(0.4, 0, 0.2, 1);
@@ -126,7 +126,7 @@
       transition: all 0.2s var(--ease); user-select: none;
       position: relative; letter-spacing: 0.2px;
     }
-    .tab:hover { color: var(--text-secondary); background: rgba(255,255,255,0.02); }
+    .tab:hover { color: var(--text-secondary); background: rgba(0,0,0,0.03); }
     .tab.active {
       color: var(--text-primary); background: var(--bg-root);
       box-shadow: 0 -1px 0 var(--border);
@@ -254,7 +254,7 @@
       border: 1px solid var(--border-light);
     }
     .btn-ghost:hover:not(:disabled) {
-      background: rgba(255,255,255,0.04); color: var(--text-primary);
+      background: rgba(0,0,0,0.04); color: var(--text-primary);
       border-color: var(--text-muted);
     }
 
@@ -592,6 +592,10 @@
           </div>
         </div>
         <div class="card-divider"></div>
+        <div class="form-group">
+          <label class="form-label">宠物名称（可选）</label>
+          <input type="text" id="new-pet-name" placeholder="输入名称，留空则使用默认名称" style="max-width:240px;">
+        </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
           <button class="btn-primary btn-sm" onclick="createPet('companion')">&#x1f436; 小伙伴</button>
           <button class="btn-secondary btn-sm" onclick="createPet('assistant')">&#x1f916; 小助手</button>
@@ -831,5 +835,62 @@
 <div class="toast-container" id="toast-container"></div>
 
 <script src="control-panel-web.js"></script>
+<!-- ================================ Edit Pet Dialog ================================ -->
+<div id="edit-dialog" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.5); z-index:100; align-items:center; justify-content:center;">
+  <div style="background:var(--bg-card); border-radius:var(--radius-lg); padding:20px; width:420px; max-height:80vh; overflow-y:auto; box-shadow:var(--shadow-lg);">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px;">
+      <div style="font-size:15px; font-weight:600;">编辑宠物</div>
+      <button class="btn-ghost btn-sm" onclick="closeEditPet()">✕</button>
+    </div>
+    <input type="hidden" id="edit-pet-id">
+
+    <div class="form-group">
+      <label class="form-label">名称</label>
+      <input type="text" id="edit-pet-name" placeholder="宠物名称">
+    </div>
+    <div class="form-group">
+      <label class="form-label">角色</label>
+      <select id="edit-pet-role">
+        <option value="companion">小伙伴</option>
+        <option value="assistant">小助手</option>
+        <option value="butler">管家</option>
+        <option value="cheerleader">鼓励师</option>
+        <option value="researcher">研究员</option>
+      </select>
+    </div>
+    <div class="card-divider"></div>
+    <div style="font-size:12px; font-weight:600; margin-bottom:8px;">性格特征 (0-100)</div>
+    <div class="form-row">
+      <label class="form-label">开放性</label>
+      <input type="range" id="edit-pet-openness" min="0" max="100" value="60">
+    </div>
+    <div class="form-row">
+      <label class="form-label">外向性</label>
+      <input type="range" id="edit-pet-extraversion" min="0" max="100" value="70">
+    </div>
+    <div class="form-row">
+      <label class="form-label">玩趣性</label>
+      <input type="range" id="edit-pet-playfulness" min="0" max="100" value="70">
+    </div>
+    <div class="form-row">
+      <label class="form-label">正式度</label>
+      <input type="range" id="edit-pet-formality" min="0" max="100" value="30">
+    </div>
+    <div class="form-row">
+      <label class="form-label">共情力</label>
+      <input type="range" id="edit-pet-empathy" min="0" max="100" value="80">
+    </div>
+    <div style="margin-top:12px;">
+      <button class="btn-primary btn-sm" onclick="saveEditPet()">保存修改</button>
+      <button class="btn-ghost btn-sm" onclick="uploadAvatar()" style="margin-left:8px;">📷 上传头像</button>
+    </div>
+
+    <div class="card-divider"></div>
+    <div style="font-size:12px; font-weight:600; margin-bottom:4px;">角色设定 (soul.md)</div>
+    <textarea id="edit-pet-soul" rows="6" style="width:100%; background:var(--bg-input); color:var(--text-primary); border:1px solid var(--border); border-radius:var(--radius-sm); padding:8px; font-size:12px; font-family:inherit; resize:vertical;"></textarea>
+    <button class="btn-ghost btn-sm" onclick="saveSoul()" style="margin-top:4px;">💾 保存角色设定</button>
+  </div>
+</div>
+
 </body>
 </html>

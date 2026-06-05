@@ -415,21 +415,6 @@ export class PetManager {
     if (instance) instance.state.position = position;
   }
 
-  focusPet(petId: string): void {
-    const instance = this.pets.get(petId);
-    if (!instance) return;
-    instance.state.focused = true;
-    this.animationClock.setFps(petId, 30);
-
-    // Defocus others
-    for (const [id, pet] of this.pets) {
-      if (id !== petId) {
-        pet.state.focused = false;
-        this.animationClock.setFps(id, 10);
-      }
-    }
-  }
-
   setPetVisibility(petId: string, visible: boolean): void {
     const instance = this.pets.get(petId);
     if (!instance) return;

@@ -313,25 +313,32 @@ export class WindowManager {
     const petWin = this.windows.get(petId);
     if (!petWin || petWin.browserWindow.isDestroyed()) return;
 
-    // Create bubble window if needed
-    let bubbleWin = this.bubbleWindows.get(petId);
-    if (!bubbleWin || bubbleWin.isDestroyed()) {
-      bubbleWin = new BrowserWindow({
-        width: 300,
-        height: 80,
-        transparent: true,
-        frame: false,
-        alwaysOnTop: true,
-        skipTaskbar: true,
-        resizable: false,
-        webPreferences: {
-          nodeIntegration: true,
-          contextIsolation: false,
-        },
-      });
-      bubbleWin.loadFile('dist/renderer/speech-bubble.html');
-      this.bubbleWindows.set(petId, bubbleWin);
+    // Destroy any existing bubble window — the old one closes itself
+    // via window.close() after its timeout, but we clean up explicitly.
+    const existing = this.bubbleWindows.get(petId);
+    if (existing && !existing.isDestroyed()) {
+      existing.destroy();
     }
+
+    const bubbleWin = new BrowserWindow({
+      width: 300,
+      height: 80,
+      transparent: true,
+      frame: false,
+      alwaysOnTop: true,
+      skipTaskbar: true,
+      resizable: false,
+      webPreferences: {
+        nodeIntegration: true,
+        contextIsolation: false,
+      },
+    });
+    bubbleWin.loadFile('dist/renderer/speech-bubble.html');
+    this.bubbleWindows.set(petId, bubbleWin);
+
+    bubbleWin.on('closed', () => {
+      this.bubbleWindows.delete(petId);
+    });
 
     // Position bubble relative to pet window
     const petBounds = petWin.browserWindow.getBounds();

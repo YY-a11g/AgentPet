@@ -108,7 +108,6 @@ function matchRoute(method: string, url: string): RegExpMatchArray | null {
     ['POST',   '/api/pets/:id/motion',              /^\/api\/pets\/([^\/]+)\/motion$/],
     ['GET',    '/api/pets/:id/bounds',              /^\/api\/pets\/([^\/]+)\/bounds$/],
     ['POST',   '/api/pets/:id/resize',              /^\/api\/pets\/([^\/]+)\/resize$/],
-    ['POST',   '/api/pets/:id/focus',               /^\/api\/pets\/([^\/]+)\/focus$/],
     ['POST',   '/api/pets/:id/chat',                /^\/api\/pets\/([^\/]+)\/chat$/],
     ['GET',    '/api/pets/:id/chat/history',         /^\/api\/pets\/([^\/]+)\/chat\/history$/],
     ['GET',    '/api/models',                       /^\/api\/models$/],
@@ -124,6 +123,11 @@ function matchRoute(method: string, url: string): RegExpMatchArray | null {
     ['POST',   '/api/config/motion-descriptions',    /^\/api\/config\/motion-descriptions$/],
     ['GET',    '/api/pets/:id/motions',             /^\/api\/pets\/([^\/]+)\/motions$/],
     ['POST',   '/api/pets/:id/anim-config',         /^\/api\/pets\/([^\/]+)\/anim-config$/],
+    ['POST',   '/api/pets/:id/edit',                /^\/api\/pets\/([^\/]+)\/edit$/],
+    ['GET',    '/api/pets/:id/soul',                /^\/api\/pets\/([^\/]+)\/soul$/],
+    ['POST',   '/api/pets/:id/soul',                /^\/api\/pets\/([^\/]+)\/soul$/],
+    ['GET',    '/api/pets/:id/avatar',              /^\/api\/pets\/([^\/]+)\/avatar$/],
+    ['POST',   '/api/pets/:id/avatar',              /^\/api\/pets\/([^\/]+)\/avatar$/],
     ['GET',    '/api/animations',                   /^\/api\/animations$/],
     ['GET',    '/api/unified-actions',              /^\/api\/unified-actions$/],
   ];
@@ -204,6 +208,38 @@ export function startHttpServer(ctx: HttpServerContext): http.Server {
         return json(res, { success: true });
       }
 
+      // ---- Pet Edit (name, role, personality) ----
+      if (req.method === 'POST' && url.pathname.endsWith('/edit')) {
+        const body = await readBody(req);
+        const pet = petManager.getPet(petId);
+        if (!pet) return json(res, { error: 'Pet not found' }, 404);
+        if (body.name) pet.config.name = body.name;
+        if (body.role) pet.config.role = body.role;
+        if (body.personality) pet.config.personality = body.personality;
+        petManager.persistPetState(pet);
+        return json(res, { success: true });
+      }
+
+      // ---- Pet Soul (.md file) ----
+      if (req.method === 'GET' && url.pathname.endsWith('/soul')) {
+        return json(res, { content: persistence.loadSoul(petId) });
+      }
+      if (req.method === 'POST' && url.pathname.endsWith('/soul')) {
+        const body = await readBody(req);
+        persistence.saveSoul(petId, body.content || '');
+        return json(res, { success: true });
+      }
+
+      // ---- Pet Avatar ----
+      if (req.method === 'GET' && url.pathname.endsWith('/avatar')) {
+        return json(res, { dataUrl: persistence.getAvatarDataUrl(petId) });
+      }
+      if (req.method === 'POST' && url.pathname.endsWith('/avatar')) {
+        const body = await readBody(req);
+        if (body.dataUrl) persistence.saveAvatarBase64(petId, body.dataUrl);
+        return json(res, { success: true });
+      }
+
       if (req.method === 'POST' && url.pathname.endsWith('/model')) {
         const body = await readBody(req);
         const win = windowManager.getWindow(petId);
@@ -244,12 +280,6 @@ export function startHttpServer(ctx: HttpServerContext): http.Server {
         const win = windowManager.getWindow(petId);
         if (win) { win.intendedWidth = body.width; win.intendedHeight = body.height; }
         windowManager.resizeWindow(petId, body.width, body.height);
-        return json(res, { success: true });
-      }
-
-      if (req.method === 'POST' && url.pathname.endsWith('/focus')) {
-        windowManager.bringToFront(petId);
-        petManager.focusPet(petId);
         return json(res, { success: true });
       }
 

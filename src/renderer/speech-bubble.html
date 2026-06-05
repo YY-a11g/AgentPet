@@ -48,8 +48,7 @@
     bubbleEl.className = data.arrow === 'left' ? 'arrow-left' : 'arrow-right';
     if (hideTimer) clearTimeout(hideTimer);
     hideTimer = setTimeout(() => {
-      bubbleEl.textContent = '';
-      bubbleEl.className = '';
+      window.close();
     }, data.duration || 5000);
   });
 </script>
