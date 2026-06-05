@@ -57,7 +57,7 @@ export function petListSummary(petManager: PetManager) {
   return petManager.getAllPets().map((p) => ({
     petId: p.config.id,
     name: p.config.name,
-    role: p.config.role,
+    role: p.config.name,
     state: p.state.agentState,
     emotion: p.emotion.current,
   }));
@@ -77,7 +77,7 @@ export function openChatWindow(
     return;
   }
 
-  const petColor = getPetColorHex(pet.config.role);
+  const petColor = getPetColorHex(pet.config.name);
   const preloadPath = path.resolve(__dirname, '..', 'preload-chat.js');
   const chatWin = new BrowserWindow({
     width: 380,

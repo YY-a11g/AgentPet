@@ -6,7 +6,7 @@
 
 import { v4 as uuidv4 } from 'uuid';
 import {
-  PetConfig, PetInstanceState, PetRole,
+  PetConfig, PetInstanceState,
   AgentState, WindowPosition,
   CoordinationStrategy, AgentMessage,
 } from './types';
@@ -394,10 +394,6 @@ export class PetManager {
 
   getAllPets(): PetInstance[] {
     return Array.from(this.pets.values());
-  }
-
-  getPetsByRole(role: PetRole): PetInstance[] {
-    return Array.from(this.pets.values()).filter(p => p.config.role === role);
   }
 
   getOnlinePets(): PetInstance[] {

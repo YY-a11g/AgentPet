@@ -9,7 +9,6 @@ import { PetManager } from '../core/pet-manager';
 import { WindowManager } from './window-manager';
 import { registerIPCHandlers } from './ipc-handlers';
 import { BUILTIN_TOOLS, toolIPC } from '../tools/registry';
-import { PetConfig, ToolPermission } from '../core/types';
 import { initConfig } from '../config/defaults';
 import { PersistenceManager, PersistedPetData } from './persistence';
 import { startHttpServer, getPort } from './http-server';
@@ -21,90 +20,6 @@ let windowManager: WindowManager;
 let tray: Tray | null = null;
 const chatWindows = new Map<string, BrowserWindow>();
 let persistence: PersistenceManager;
-
-// ---- Default pet role templates ----
-const ROLE_TEMPLATES: Record<string, Partial<PetConfig>> = {
-  assistant: {
-    role: 'assistant',
-    name: '小助手',
-    personality: {
-      traits: { openness: 0.5, conscientiousness: 0.8, extraversion: 0.6, agreeableness: 0.8, neuroticism: 0.2 },
-      speechStyle: { formality: 0.5, verbosity: 0.6, playfulness: 0.4, empathy: 0.7 },
-      interests: ['productivity', 'organization', 'helping'],
-      boundaries: [],
-    },
-    tools: [
-      { toolName: 'file_search', allowed: true, requiresConfirmation: false },
-      { toolName: 'web_search', allowed: true, requiresConfirmation: false },
-      { toolName: 'calendar_create', allowed: true, requiresConfirmation: false },
-      { toolName: 'system_monitor', allowed: true, requiresConfirmation: false },
-      { toolName: 'send_notification', allowed: true, requiresConfirmation: false },
-      { toolName: 'open_application', allowed: true, requiresConfirmation: true },
-    ],
-  },
-  butler: {
-    role: 'butler',
-    name: '管家',
-    personality: {
-      traits: { openness: 0.4, conscientiousness: 0.9, extraversion: 0.5, agreeableness: 0.7, neuroticism: 0.15 },
-      speechStyle: { formality: 0.8, verbosity: 0.4, playfulness: 0.2, empathy: 0.6 },
-      interests: ['organization', 'scheduling', 'efficiency'],
-      boundaries: [],
-    },
-    tools: [
-      { toolName: 'calendar_create', allowed: true, requiresConfirmation: false },
-      { toolName: 'send_notification', allowed: true, requiresConfirmation: false },
-      { toolName: 'system_monitor', allowed: true, requiresConfirmation: false },
-      { toolName: 'file_search', allowed: true, requiresConfirmation: false },
-      { toolName: 'open_application', allowed: true, requiresConfirmation: true },
-    ],
-  },
-  researcher: {
-    role: 'researcher',
-    name: '研究喵',
-    personality: {
-      traits: { openness: 0.9, conscientiousness: 0.6, extraversion: 0.4, agreeableness: 0.6, neuroticism: 0.3 },
-      speechStyle: { formality: 0.4, verbosity: 0.7, playfulness: 0.3, empathy: 0.5 },
-      interests: ['research', 'learning', 'analysis'],
-      boundaries: [],
-    },
-    tools: [
-      { toolName: 'web_search', allowed: true, requiresConfirmation: false },
-      { toolName: 'file_search', allowed: true, requiresConfirmation: false },
-      { toolName: 'send_notification', allowed: true, requiresConfirmation: false },
-      { toolName: 'trigger_motion', allowed: true, requiresConfirmation: false },
-    ],
-  },
-  companion: {
-    role: 'companion',
-    name: '小伙伴',
-    personality: {
-      traits: { openness: 0.7, conscientiousness: 0.3, extraversion: 0.9, agreeableness: 0.9, neuroticism: 0.35 },
-      speechStyle: { formality: 0.1, verbosity: 0.5, playfulness: 0.9, empathy: 0.9 },
-      interests: ['chatting', 'games', 'entertainment'],
-      boundaries: ['politics', 'violence'],
-    },
-    tools: [
-      { toolName: 'send_notification', allowed: true, requiresConfirmation: false },
-      { toolName: 'open_application', allowed: true, requiresConfirmation: true },
-      { toolName: 'trigger_motion', allowed: true, requiresConfirmation: false },
-    ],
-  },
-  cheerleader: {
-    role: 'cheerleader',
-    name: '鼓励师',
-    personality: {
-      traits: { openness: 0.6, conscientiousness: 0.4, extraversion: 0.95, agreeableness: 0.95, neuroticism: 0.2 },
-      speechStyle: { formality: 0.1, verbosity: 0.4, playfulness: 0.95, empathy: 0.95 },
-      interests: ['motivation', 'wellness', 'positivity'],
-      boundaries: ['negativity', 'criticism'],
-    },
-    tools: [
-      { toolName: 'send_notification', allowed: true, requiresConfirmation: false },
-      { toolName: 'trigger_motion', allowed: true, requiresConfirmation: false },
-    ],
-  },
-};
 
 // ---- App lifecycle ----
 
@@ -180,17 +95,9 @@ app.whenReady().then(async () => {
 
   // Initialize persistence and load saved LLM preferences
   persistence = new PersistenceManager();
-  const migrated = persistence.migrateFromOldStore();
-  if (migrated > 0) {
-    console.log(`[AgentPet] Migrated ${migrated} pet(s) from old electron-store to Pet/ folder`);
-  }
-  const folderMigrated = persistence.migrateToFolders();
-  if (folderMigrated > 0) {
-    console.log(`[AgentPet] Migrated ${folderMigrated} pet(s) from flat JSON to Pet/<id>/ folders`);
-  }
   const savedPrefs = persistence.loadPreferences();
   const llmConfig = {
-    provider: (savedPrefs.llmProvider || config.llm.provider) as any,
+    provider: (savedPrefs.llmProvider || config.llm.provider) ,
     model: savedPrefs.llmModel || config.llm.model,
     apiKey: savedPrefs.llmApiKey || config.llm.apiKey,
     baseUrl: config.llm.baseUrl || undefined,
@@ -203,7 +110,7 @@ app.whenReady().then(async () => {
   // Restore saved runtime config (mouse interactions, behavior mappings, etc.)
   const savedRuntimeConfig = persistence.loadRuntimeConfig();
   if (savedRuntimeConfig) {
-    ConfigRuntime.setAll(savedRuntimeConfig as any);
+    ConfigRuntime.setAll(savedRuntimeConfig );
     console.log('[AgentPet] Runtime config restored from disk');
   }
 
@@ -245,9 +152,14 @@ with a personality. Keep responses short (1-3 sentences). Use your tools when he
   petManager.getToolScheduler().registerAll(BUILTIN_TOOLS);
 
   // ---- Wire persistence ----
-  // Auto-save pet state on every persist_pet event
   petManager.on('persist_pet', (data: unknown) => {
     const { petId, data: petData } = data as { petId: string; data: any };
+    // Save chat separately from config for efficiency
+    const chat = petData.conversation;
+    if (chat) {
+      delete petData.conversation;
+      persistence.saveChat(petId, petData.config?.name || petId, chat);
+    }
     persistence.savePet(petId, petData as PersistedPetData);
   });
 
@@ -276,20 +188,11 @@ with a personality. Keep responses short (1-3 sentences). Use your tools when he
           config: saved.config,
           state: saved.state,
           memory: saved.memory,
-          conversation: saved.conversation,
+          conversation: persistence.loadChat(petId),
           agentState: saved.agentState,
           behaviorState: saved.behaviorState,
           emotionState: saved.emotionState,
         });
-
-        // Restore tool permissions if available from config
-        const roleTemplate = ROLE_TEMPLATES[instance.config.role];
-        if (roleTemplate?.tools) {
-          petManager.getToolScheduler().setPetPermissions(
-            instance.config.id,
-            roleTemplate.tools as ToolPermission[],
-          );
-        }
 
         // Create window for restored pet
         const win = windowManager.createWindow(instance.config.id, instance.state.position);
@@ -306,13 +209,8 @@ with a personality. Keep responses short (1-3 sentences). Use your tools when he
     }
   } else {
     // Create default pet (first run)
-    const defaultPet = petManager.createPet({
-      ...ROLE_TEMPLATES.companion,
-    } as Partial<PetConfig>);
-
+    const defaultPet = petManager.createPet({});
     petManager.getToolScheduler().setPetPermissions(
-      defaultPet.config.id,
-      ROLE_TEMPLATES.companion.tools as ToolPermission[],
     );
 
     const win = windowManager.createWindow(defaultPet.config.id, defaultPet.state.position);
@@ -420,19 +318,15 @@ function createTray(): void {
     {
       label: '创建新宠物',
       submenu: [
-        { label: '小助手 (Assistant)', click: () => createRolePet('assistant') },
-        { label: '管家 (Butler)', click: () => createRolePet('butler') },
-        { label: '研究喵 (Researcher)', click: () => createRolePet('researcher') },
-        { label: '小伙伴 (Companion)', click: () => createRolePet('companion') },
-        { label: '鼓励师 (Cheerleader)', click: () => createRolePet('cheerleader') },
+        { label: '新建宠物', click: () => createSimplePet() },
       ],
     },
     { type: 'separator' },
     {
       label: '协调策略',
       submenu: [
-        { label: '中央协调 (Central)', click: () => petManager.setCoordinationStrategy('central' as any) },
-        { label: '民主协商 (Democratic)', click: () => petManager.setCoordinationStrategy('democratic' as any) },
+        { label: '中央协调 (Central)', click: () => petManager.setCoordinationStrategy('central' ) },
+        { label: '民主协商 (Democratic)', click: () => petManager.setCoordinationStrategy('democratic' ) },
       ],
     },
     { type: 'separator' },
@@ -447,23 +341,14 @@ function createTray(): void {
   tray.setContextMenu(contextMenu);
 }
 
-async function createRolePet(role: string): Promise<void> {
-  const template = ROLE_TEMPLATES[role];
-  if (!template) return;
-
-  const instance = petManager.createPet(template as Partial<PetConfig>);
-  petManager.getToolScheduler().setPetPermissions(
-    instance.config.id,
-    template.tools as ToolPermission[],
-  );
-
+async function createSimplePet(): Promise<void> {
+  const instance = petManager.createPet({} as any);
   const win = windowManager.createWindow(instance.config.id, instance.state.position);
-
   win.browserWindow.webContents.on('did-finish-load', () => {
     win.browserWindow.webContents.send('pet:init', getPetInitPayload(instance));
   });
-
   await win.browserWindow.loadFile('dist/renderer/index.html');
+  petManager.persistAll();
 }
 
 function openControlPanel(): void {
@@ -488,6 +373,6 @@ app.on('activate', () => {
   // macOS: re-create windows when dock icon clicked
   if (windowManager?.windowCount === 0) {
     // Re-create default pet
-    createRolePet('companion');
+    createSimplePet();
   }
 });

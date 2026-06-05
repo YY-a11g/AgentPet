@@ -67,7 +67,7 @@ export class MultiAgentCoordinator {
 
   setMaster(petId: string): void {
     const agent = this.agents.get(petId);
-    if (agent && agent.config.role === 'butler') {
+    if (agent && agent.config.name === 'butler') {
       this.masterPetId = petId;
       this.strategy = CoordinationStrategy.Central;
     }
@@ -78,7 +78,7 @@ export class MultiAgentCoordinator {
     let best: AgentInstance | null = null;
     for (const agent of this.agents.values()) {
       if (!agent.online) continue;
-      if (agent.config.role === 'butler') {
+      if (agent.config.name === 'butler') {
         best = agent;
         break;
       }
@@ -175,7 +175,7 @@ export class MultiAgentCoordinator {
           petId: agent.petId,
           stepId: 'root',
           confidence: roleMatch,
-          reasoning: `As ${agent.config.role}, I can help with this`,
+          reasoning: `As ${agent.config.name}, I can help with this`,
         });
       }
     }
@@ -247,7 +247,7 @@ export class MultiAgentCoordinator {
 
       // Score based on role-tool match + availability
       let score = 0;
-      const role = agent.config.role;
+      const role = agent.config.name;
 
       if (step.toolName.includes('web') || step.toolName.includes('search')) {
         score += role === 'researcher' ? 3 : role === 'assistant' ? 1 : 0;
@@ -275,16 +275,16 @@ export class MultiAgentCoordinator {
     const lower = instruction.toLowerCase();
     let score = 0.3; // base
 
-    if (config.role === 'researcher' && (lower.includes('search') || lower.includes('find') || lower.includes('look up'))) {
+    if (config.name === 'researcher' && (lower.includes('search') || lower.includes('find') || lower.includes('look up'))) {
       score += 0.5;
     }
-    if (config.role === 'butler' && (lower.includes('remind') || lower.includes('schedule') || lower.includes('notify'))) {
+    if (config.name === 'butler' && (lower.includes('remind') || lower.includes('schedule') || lower.includes('notify'))) {
       score += 0.5;
     }
-    if (config.role === 'cheerleader' && (lower.includes('encourage') || lower.includes('cheer'))) {
+    if (config.name === 'cheerleader' && (lower.includes('encourage') || lower.includes('cheer'))) {
       score += 0.5;
     }
-    if (config.role === 'companion' && (lower.includes('chat') || lower.includes('talk'))) {
+    if (config.name === 'companion' && (lower.includes('chat') || lower.includes('talk'))) {
       score += 0.4;
     }
 
@@ -325,7 +325,7 @@ export class MultiAgentCoordinator {
   }
 
   getAgentByRole(role: string): AgentInstance | undefined {
-    return Array.from(this.agents.values()).find(a => a.config.role === role && a.online);
+    return Array.from(this.agents.values()).find(a => a.config.name === role && a.online);
   }
 
   // ---- coordination for social interactions (proximity-based) ----

@@ -133,13 +133,15 @@ function renderPetList() {
     const stateClass = p.state === 'executing' ? 'busy' : 'idle';
     const stateLabel = p.state === 'executing' ? '工作中' : '空闲';
     const initials = esc(p.name.slice(0, 2));
-    const roleClass = escAttr(p.role);
+    // Use avatar data URL if available, fall back to initials
+    const avatarHtml = p.avatarUrl
+      ? '<img src="' + escAttr(p.avatarUrl) + '" style="width:36px;height:36px;border-radius:10px;object-fit:cover;">'
+      : '<div class="pet-avatar" style="background:linear-gradient(135deg,#ff9966,#f97316);">' + initials + '</div>';
     return '<div class="pet-card">' +
       '<div class="pet-card-top">' +
-        '<div class="pet-avatar ' + roleClass + '">' + initials + '</div>' +
+        avatarHtml +
         '<div class="pet-info">' +
           '<div class="pet-name">' + esc(p.name) + '</div>' +
-          '<div class="pet-role">' + esc(p.role) + '</div>' +
         '</div>' +
         '<span class="pet-state ' + stateClass + '">' +
           '<span class="pet-state-dot"></span>' + stateLabel +
@@ -183,20 +185,15 @@ function renderModelSelect() {
 // ============================================================
 // Pet actions
 // ============================================================
-async function createPet(role: string) {
+async function createPet(_role: string) {
   const name = (document.getElementById('new-pet-name') as HTMLInputElement)?.value?.trim();
   try {
-    const body: any = { role };
-    if (name) body.name = name;
-    await api('POST', '/api/pets', body);
-    // Clear input
+    await api('POST', '/api/pets', { name: name || undefined });
     const inp = document.getElementById('new-pet-name') as HTMLInputElement;
     if (inp) inp.value = '';
     await loadPets();
     showToast('宠物创建成功', 'success');
-  } catch (e: any) {
-    showToast('创建失败: ' + e.message, 'error');
-  }
+  } catch (e: any) { showToast('创建失败: ' + e.message, 'error'); }
 }
 
 async function destroyPet(petId: string) {
@@ -215,45 +212,19 @@ function openEditPet(petId: string) {
   if (!pet) return;
   (document.getElementById('edit-pet-id') as HTMLInputElement).value = petId;
   (document.getElementById('edit-pet-name') as HTMLInputElement).value = pet.name || '';
-  (document.getElementById('edit-pet-role') as HTMLSelectElement).value = pet.role || 'companion';
-  (document.getElementById('edit-pet-openness') as HTMLInputElement).value = String((pet.personality?.traits?.openness ?? 0.6) * 100);
-  (document.getElementById('edit-pet-extraversion') as HTMLInputElement).value = String((pet.personality?.traits?.extraversion ?? 0.7) * 100);
-  (document.getElementById('edit-pet-playfulness') as HTMLInputElement).value = String((pet.personality?.speechStyle?.playfulness ?? 0.7) * 100);
-  (document.getElementById('edit-pet-formality') as HTMLInputElement).value = String((pet.personality?.speechStyle?.formality ?? 0.3) * 100);
-  (document.getElementById('edit-pet-empathy') as HTMLInputElement).value = String((pet.personality?.speechStyle?.empathy ?? 0.8) * 100);
   document.getElementById('edit-dialog')!.style.display = 'flex';
-
-  // Load soul
   api('GET', '/api/pets/' + encodeURIComponent(petId) + '/soul').then(r => {
     (document.getElementById('edit-pet-soul') as HTMLTextAreaElement).value = r.content || '';
   }).catch(() => {});
 }
 
-function closeEditPet() {
-  document.getElementById('edit-dialog')!.style.display = 'none';
-}
+function closeEditPet() { document.getElementById('edit-dialog')!.style.display = 'none'; }
 
 async function saveEditPet() {
   const petId = (document.getElementById('edit-pet-id') as HTMLInputElement).value;
   const name = (document.getElementById('edit-pet-name') as HTMLInputElement).value.trim();
-  const role = (document.getElementById('edit-pet-role') as HTMLSelectElement).value;
-  const openness = parseInt((document.getElementById('edit-pet-openness') as HTMLInputElement).value) / 100;
-  const extraversion = parseInt((document.getElementById('edit-pet-extraversion') as HTMLInputElement).value) / 100;
-  const playfulness = parseInt((document.getElementById('edit-pet-playfulness') as HTMLInputElement).value) / 100;
-  const formality = parseInt((document.getElementById('edit-pet-formality') as HTMLInputElement).value) / 100;
-  const empathy = parseInt((document.getElementById('edit-pet-empathy') as HTMLInputElement).value) / 100;
-
   try {
-    await api('POST', '/api/pets/' + encodeURIComponent(petId) + '/edit', {
-      name,
-      role,
-      personality: {
-        traits: { openness, extraversion, conscientiousness: 0.5, agreeableness: 0.8, neuroticism: 0.3 },
-        speechStyle: { formality, playfulness, empathy, verbosity: 0.5 },
-        interests: [],
-        boundaries: [],
-      },
-    });
+    await api('POST', '/api/pets/' + encodeURIComponent(petId) + '/edit', { name });
     showToast('修改已保存', 'success');
     closeEditPet();
     await loadPets();

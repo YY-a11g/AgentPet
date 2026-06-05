@@ -6,13 +6,10 @@
 export interface PetConfig {
   id: string;
   name: string;
-  role: PetRole;
   personality: PersonalityProfile;
   appearance: AppearanceConfig;
   tools: ToolPermission[];
 }
-
-export type PetRole = 'assistant' | 'companion' | 'butler' | 'researcher' | 'cheerleader' | 'custom';
 
 export interface PersonalityProfile {
   traits: PersonalityTraits;

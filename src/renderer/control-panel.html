@@ -597,11 +597,7 @@
           <input type="text" id="new-pet-name" placeholder="输入名称，留空则使用默认名称" style="max-width:240px;">
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
-          <button class="btn-primary btn-sm" onclick="createPet('companion')">&#x1f436; 小伙伴</button>
-          <button class="btn-secondary btn-sm" onclick="createPet('assistant')">&#x1f916; 小助手</button>
-          <button class="btn-ghost btn-sm" onclick="createPet('butler')">&#x1f3a9; 管家</button>
-          <button class="btn-ghost btn-sm" onclick="createPet('cheerleader')">&#x1f389; 鼓励师</button>
-          <button class="btn-ghost btn-sm" onclick="createPet('researcher')">&#x1f50d; 研究员</button>
+          <button class="btn-primary btn-sm" onclick="createPet('')">✨ 创建宠物</button>
         </div>
       </div>
     </div>
@@ -837,7 +833,7 @@
 <script src="control-panel-web.js"></script>
 <!-- ================================ Edit Pet Dialog ================================ -->
 <div id="edit-dialog" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.5); z-index:100; align-items:center; justify-content:center;">
-  <div style="background:var(--bg-card); border-radius:var(--radius-lg); padding:20px; width:420px; max-height:80vh; overflow-y:auto; box-shadow:var(--shadow-lg);">
+  <div style="background:var(--bg-card); border-radius:var(--radius-lg); padding:20px; width:400px; max-height:80vh; overflow-y:auto; box-shadow:var(--shadow-lg);">
     <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px;">
       <div style="font-size:15px; font-weight:600;">编辑宠物</div>
       <button class="btn-ghost btn-sm" onclick="closeEditPet()">✕</button>
@@ -848,38 +844,7 @@
       <label class="form-label">名称</label>
       <input type="text" id="edit-pet-name" placeholder="宠物名称">
     </div>
-    <div class="form-group">
-      <label class="form-label">角色</label>
-      <select id="edit-pet-role">
-        <option value="companion">小伙伴</option>
-        <option value="assistant">小助手</option>
-        <option value="butler">管家</option>
-        <option value="cheerleader">鼓励师</option>
-        <option value="researcher">研究员</option>
-      </select>
-    </div>
-    <div class="card-divider"></div>
-    <div style="font-size:12px; font-weight:600; margin-bottom:8px;">性格特征 (0-100)</div>
-    <div class="form-row">
-      <label class="form-label">开放性</label>
-      <input type="range" id="edit-pet-openness" min="0" max="100" value="60">
-    </div>
-    <div class="form-row">
-      <label class="form-label">外向性</label>
-      <input type="range" id="edit-pet-extraversion" min="0" max="100" value="70">
-    </div>
-    <div class="form-row">
-      <label class="form-label">玩趣性</label>
-      <input type="range" id="edit-pet-playfulness" min="0" max="100" value="70">
-    </div>
-    <div class="form-row">
-      <label class="form-label">正式度</label>
-      <input type="range" id="edit-pet-formality" min="0" max="100" value="30">
-    </div>
-    <div class="form-row">
-      <label class="form-label">共情力</label>
-      <input type="range" id="edit-pet-empathy" min="0" max="100" value="80">
-    </div>
+
     <div style="margin-top:12px;">
       <button class="btn-primary btn-sm" onclick="saveEditPet()">保存修改</button>
       <button class="btn-ghost btn-sm" onclick="uploadAvatar()" style="margin-left:8px;">📷 上传头像</button>

@@ -1,13 +1,14 @@
 // Data Persistence Layer — each pet has its own folder under Pet/
 //
 // Pet/
-//   <petId>/                  ← dedicated folder per pet
-//     config.json             ← pet config + state + memory + conversation
-//     soul.md                 ← pet personality / backstory (user-editable)
-//     avatar.png              ← pet avatar image (optional)
-//   preferences.json          ← user preferences
-//   runtime-config.json       ← runtime behavior config
-//   shared-memory.json        ← shared memory pool
+//   <pet-name>/               ← folder named after pet (sanitized)
+//     config.json             ← pet config + state + memory
+//     chat.json               ← conversation history (separate file)
+//     soul.md                 ← pet personality / backstory
+//     avatar.png              ← pet avatar image
+//   preferences.json
+//   runtime-config.json
+//   shared-memory.json
 import * as path from 'path';
 import * as fs from 'fs';
 import { PetConfig, PetInstanceState } from '../core/types';
@@ -23,13 +24,14 @@ export type PersistedPetData = {
     }>;
     longTerm: Array<any>;
   };
-  conversation: Array<{
-    id: string; role: string; content: string; timestamp: number;
-  }>;
   agentState: any;
   behaviorState: any;
   emotionState: any;
 };
+
+export type PersistedChatData = Array<{
+  id: string; role: string; content: string; timestamp: number;
+}>;
 
 export type PersistedData = {
   pets: Record<string, PersistedPetData>;
@@ -51,36 +53,26 @@ export type UserPreferences = {
 };
 
 const DEFAULT_PREFERENCES: UserPreferences = {
-  llmProvider: 'deepseek',
-  llmModel: 'deepseek-chat',
-  llmApiKey: '',
-  coordinationStrategy: 'democratic',
-  autoStart: false,
-  language: 'zh',
-  theme: 'light',
+  llmProvider: 'deepseek', llmModel: 'deepseek-chat', llmApiKey: '',
+  coordinationStrategy: 'democratic', autoStart: false,
+  language: 'zh', theme: 'light',
 };
 
-// ---- Resolve Pet/ directory (project root) ----
 function getPetDir(): string {
   const base = path.resolve(__dirname, '..', '..');
   const petDir = path.join(base, 'Pet');
-  ensureDir(petDir);
+  if (!fs.existsSync(petDir)) fs.mkdirSync(petDir, { recursive: true });
   return petDir;
 }
 
-function ensureDir(dir: string): void {
-  if (!fs.existsSync(dir)) {
-    fs.mkdirSync(dir, { recursive: true });
-  }
+function sanitizeName(name: string): string {
+  return name.replace(/[<>:"/\\|?*]/g, '_').replace(/\s+/g, '_').substring(0, 64);
 }
 
 function readJson<T>(filePath: string, fallback: T): T {
   if (!fs.existsSync(filePath)) return fallback;
-  try {
-    return JSON.parse(fs.readFileSync(filePath, 'utf8'));
-  } catch {
-    return fallback;
-  }
+  try { return JSON.parse(fs.readFileSync(filePath, 'utf8')); }
+  catch { return fallback; }
 }
 
 function writeJson(filePath: string, data: unknown): void {
@@ -88,93 +80,58 @@ function writeJson(filePath: string, data: unknown): void {
 }
 
 export class PersistenceManager {
-  // ---- pet folder helpers ----
-
-  private getPetFolder(petId: string): string {
-    const dir = path.join(getPetDir(), petId);
-    ensureDir(dir);
-    return dir;
+  private getPetFolder(petId: string, petName?: string): string {
+    if (petName) {
+      const nameDir = path.join(getPetDir(), sanitizeName(petName));
+      if (fs.existsSync(nameDir)) return nameDir;
+    }
+    const uuidDir = path.join(getPetDir(), petId);
+    if (fs.existsSync(uuidDir)) return uuidDir;
+    const newDir = petName ? path.join(getPetDir(), sanitizeName(petName)) : uuidDir;
+    if (!fs.existsSync(newDir)) fs.mkdirSync(newDir, { recursive: true });
+    return newDir;
   }
 
-  // ---- pet data (Pet/<petId>/config.json) ----
-
   savePet(petId: string, data: PersistedPetData): void {
-    const filePath = path.join(this.getPetFolder(petId), 'config.json');
-    writeJson(filePath, data);
+    const folder = this.getPetFolder(petId, data.config?.name);
+    writeJson(path.join(folder, 'config.json'), data);
   }
 
   loadPet(petId: string): PersistedPetData | null {
-    const filePath = path.join(getPetDir(), petId, 'config.json');
-    return readJson<PersistedPetData | null>(filePath, null);
+    const petDir = getPetDir();
+    if (!fs.existsSync(petDir)) return null;
+    for (const entry of fs.readdirSync(petDir, { withFileTypes: true })) {
+      if (!entry.isDirectory()) continue;
+      const cfg = readJson<PersistedPetData | null>(path.join(petDir, entry.name, 'config.json'), null);
+      if (cfg?.config?.id === petId) return cfg;
+    }
+    return null;
   }
 
   deletePet(petId: string): void {
-    const petFolder = path.join(getPetDir(), petId);
-    if (fs.existsSync(petFolder)) {
-      fs.rmSync(petFolder, { recursive: true, force: true });
+    const petDir = getPetDir();
+    if (!fs.existsSync(petDir)) return;
+    for (const entry of fs.readdirSync(petDir, { withFileTypes: true })) {
+      if (!entry.isDirectory()) continue;
+      const cfg = readJson<PersistedPetData | null>(path.join(petDir, entry.name, 'config.json'), null);
+      if (cfg?.config?.id === petId) {
+        fs.rmSync(path.join(petDir, entry.name), { recursive: true, force: true });
+        return;
+      }
     }
   }
 
   getAllPetIds(): string[] {
     const petDir = getPetDir();
     if (!fs.existsSync(petDir)) return [];
-    return fs.readdirSync(petDir, { withFileTypes: true })
-      .filter(e => e.isDirectory() && !e.name.startsWith('_') && !e.name.startsWith('.'))
-      .map(e => e.name);
-  }
-
-  // ---- pet soul (Pet/<petId>/soul.md) ----
-
-  saveSoul(petId: string, content: string): void {
-    const filePath = path.join(this.getPetFolder(petId), 'soul.md');
-    fs.writeFileSync(filePath, content, 'utf8');
-  }
-
-  loadSoul(petId: string): string {
-    const filePath = path.join(getPetDir(), petId, 'soul.md');
-    if (!fs.existsSync(filePath)) return '';
-    return fs.readFileSync(filePath, 'utf8');
-  }
-
-  // ---- pet avatar (Pet/<petId>/avatar.png) ----
-
-  saveAvatarBase64(petId: string, base64: string): void {
-    const filePath = path.join(this.getPetFolder(petId), 'avatar.png');
-    const data = base64.replace(/^data:image\/\w+;base64,/, '');
-    fs.writeFileSync(filePath, Buffer.from(data, 'base64'));
-  }
-
-  getAvatarDataUrl(petId: string): string {
-    const filePath = path.join(getPetDir(), petId, 'avatar.png');
-    if (!fs.existsSync(filePath)) return '';
-    const buf = fs.readFileSync(filePath);
-    return 'data:image/png;base64,' + buf.toString('base64');
-  }
-
-  // ---- migration from flat .json files to folder-based ----
-
-  migrateToFolders(): number {
-    const petDir = getPetDir();
-    if (!fs.existsSync(petDir)) return 0;
-    let count = 0;
-    const files = fs.readdirSync(petDir);
-    for (const f of files) {
-      if (!f.endsWith('.json') || f === 'preferences.json' ||
-          f === 'runtime-config.json' || f === 'shared-memory.json') continue;
-      const petId = f.replace('.json', '');
-      const oldPath = path.join(petDir, f);
-      const petFolder = path.join(petDir, petId);
-      if (!fs.existsSync(petFolder)) {
-        ensureDir(petFolder);
-        const newPath = path.join(petFolder, 'config.json');
-        fs.renameSync(oldPath, newPath);
-        count++;
-      }
+    const ids: string[] = [];
+    for (const entry of fs.readdirSync(petDir, { withFileTypes: true })) {
+      if (!entry.isDirectory() || entry.name.startsWith('.')) continue;
+      const cfg = readJson<any>(path.join(petDir, entry.name, 'config.json'), null);
+      if (cfg?.config?.id) ids.push(cfg.config.id);
     }
-    return count;
+    return ids;
   }
-
-  // ---- legacy compat (for getAllPets which scans directories) ----
 
   getAllPets(): Record<string, PersistedPetData> {
     const result: Record<string, PersistedPetData> = {};
@@ -185,127 +142,110 @@ export class PersistenceManager {
     return result;
   }
 
-  // ---- shared memory (Pet/shared-memory.json) ----
-
-  saveSharedMemory(data: Array<any>): void {
-    writeJson(path.join(getPetDir(), 'shared-memory.json'), data);
-  }
-
-  loadSharedMemory(): Array<any> {
-    return readJson<Array<any>>(path.join(getPetDir(), 'shared-memory.json'), []);
-  }
-
-  // ---- user preferences (Pet/preferences.json) ----
-
-  savePreferences(prefs: Partial<UserPreferences>): void {
-    const current = this.loadPreferences();
-    const merged = { ...current, ...prefs };
-    writeJson(path.join(getPetDir(), 'preferences.json'), merged);
-  }
-
-  loadPreferences(): UserPreferences {
-    return readJson<UserPreferences>(
-      path.join(getPetDir(), 'preferences.json'),
-      DEFAULT_PREFERENCES,
-    );
-  }
-
-  // ---- runtime config (Pet/runtime-config.json) ----
-
-  saveRuntimeConfig(data: Record<string, unknown>): void {
-    writeJson(path.join(getPetDir(), 'runtime-config.json'), data);
-  }
-
-  loadRuntimeConfig(): Record<string, unknown> | null {
-    return readJson<Record<string, unknown> | null>(
-      path.join(getPetDir(), 'runtime-config.json'),
-      null,
-    );
-  }
-
-  // ---- migration from old electron-store to Pet/ files ----
-
-  migrateFromOldStore(): number {
-    try {
-      // eslint-disable-next-line @typescript-eslint/no-require-imports
-      const Store = require('electron-store');
-      // eslint-disable-next-line @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access
-      const oldStore = new (Store.default || Store)({ name: 'agentpet-data' }) as any;
-      const oldPets = oldStore.get('pets') as Record<string, any> | undefined;
-      let count = 0;
-
-      if (oldPets) {
-        const petDir = getPetDir();
-        for (const [petId, data] of Object.entries(oldPets)) {
-          const filePath = path.join(petDir, `${petId}.json`);
-          if (!fs.existsSync(filePath)) {
-            this.savePet(petId, data as PersistedPetData);
-            count++;
+  renamePetFolder(petId: string, newName: string): void {
+    const petDir = getPetDir();
+    for (const entry of fs.readdirSync(petDir, { withFileTypes: true })) {
+      if (!entry.isDirectory()) continue;
+      const cfg = readJson<any>(path.join(petDir, entry.name, 'config.json'), null);
+      if (cfg?.config?.id === petId) {
+        const newFolder = sanitizeName(newName);
+        if (entry.name !== newFolder) {
+          const newPath = path.join(petDir, newFolder);
+          if (!fs.existsSync(newPath)) {
+            fs.renameSync(path.join(petDir, entry.name), newPath);
           }
         }
+        return;
       }
-
-      // Migrate preferences if not already saved
-      const prefsPath = path.join(getPetDir(), 'preferences.json');
-      if (!fs.existsSync(prefsPath)) {
-        const oldPrefs = oldStore.get('userPreferences');
-        if (oldPrefs) this.savePreferences(oldPrefs);
-      }
-
-      // Migrate runtime config
-      const rcPath = path.join(getPetDir(), 'runtime-config.json');
-      if (!fs.existsSync(rcPath)) {
-        const oldRc = oldStore.get('runtimeConfig');
-        if (oldRc) this.saveRuntimeConfig(oldRc);
-      }
-
-      return count;
-    } catch {
-      // electron-store not installed or no old data
-      return 0;
     }
   }
+
+  // ---- chat history (Pet/<name>/chat.json) ----
+
+  saveChat(petId: string, petName: string, data: PersistedChatData): void {
+    const folder = this.getPetFolder(petId, petName);
+    writeJson(path.join(folder, 'chat.json'), data);
+  }
+
+  loadChat(petId: string): PersistedChatData {
+    const petData = this.loadPet(petId);
+    if (!petData) return [];
+    const folder = this.getPetFolder(petId, petData.config.name);
+    return readJson<PersistedChatData>(path.join(folder, 'chat.json'), []);
+  }
+
+  // ---- pet soul ----
+
+  saveSoul(petId: string, content: string): void {
+    const petData = this.loadPet(petId);
+    const folder = petData ? this.getPetFolder(petId, petData.config.name) : this.getPetFolder(petId);
+    fs.writeFileSync(path.join(folder, 'soul.md'), content, 'utf8');
+  }
+
+  loadSoul(petId: string): string {
+    const petData = this.loadPet(petId);
+    if (!petData) return '';
+    const folder = this.getPetFolder(petId, petData.config.name);
+    const p = path.join(folder, 'soul.md');
+    return fs.existsSync(p) ? fs.readFileSync(p, 'utf8') : '';
+  }
+
+  // ---- pet avatar ----
+
+  saveAvatarBase64(petId: string, base64: string): void {
+    const petData = this.loadPet(petId);
+    const folder = petData ? this.getPetFolder(petId, petData.config.name) : this.getPetFolder(petId);
+    fs.writeFileSync(path.join(folder, 'avatar.png'), Buffer.from(base64.replace(/^data:image\/\w+;base64,/, ''), 'base64'));
+  }
+
+  getAvatarDataUrl(petId: string): string {
+    const petData = this.loadPet(petId);
+    if (!petData) return '';
+    const folder = this.getPetFolder(petId, petData.config.name);
+    const p = path.join(folder, 'avatar.png');
+    return fs.existsSync(p) ? 'data:image/png;base64,' + fs.readFileSync(p).toString('base64') : '';
+  }
+
+  // ---- shared memory ----
+  saveSharedMemory(data: Array<any>): void { writeJson(path.join(getPetDir(), 'shared-memory.json'), data); }
+  loadSharedMemory(): Array<any> { return readJson<Array<any>>(path.join(getPetDir(), 'shared-memory.json'), []); }
+
+  // ---- preferences ----
+  savePreferences(prefs: Partial<UserPreferences>): void {
+    writeJson(path.join(getPetDir(), 'preferences.json'), { ...this.loadPreferences(), ...prefs });
+  }
+  loadPreferences(): UserPreferences {
+    return readJson<UserPreferences>(path.join(getPetDir(), 'preferences.json'), DEFAULT_PREFERENCES);
+  }
+
+  // ---- runtime config ----
+  saveRuntimeConfig(data: Record<string, unknown>): void { writeJson(path.join(getPetDir(), 'runtime-config.json'), data); }
+  loadRuntimeConfig(): Record<string, unknown> | null { return readJson<Record<string, unknown> | null>(path.join(getPetDir(), 'runtime-config.json'), null); }
 
   // ---- full export/import ----
-
   exportAll(): PersistedData {
     return {
-      pets: this.getAllPets(),
-      sharedMemory: this.loadSharedMemory(),
-      userPreferences: this.loadPreferences(),
-      runtimeConfig: this.loadRuntimeConfig() || undefined,
-      lastSaved: new Date().toISOString(),
-      version: '1.0.0',
+      pets: this.getAllPets(), sharedMemory: this.loadSharedMemory(),
+      userPreferences: this.loadPreferences(), runtimeConfig: this.loadRuntimeConfig() || undefined,
+      lastSaved: new Date().toISOString(), version: '1.0.0',
     };
   }
-
   importAll(data: PersistedData): void {
-    for (const [petId, petData] of Object.entries(data.pets)) {
-      this.savePet(petId, petData);
-    }
+    for (const [petId, petData] of Object.entries(data.pets)) this.savePet(petId, petData);
     if (data.sharedMemory) this.saveSharedMemory(data.sharedMemory);
     this.savePreferences(data.userPreferences);
     if (data.runtimeConfig) this.saveRuntimeConfig(data.runtimeConfig);
   }
 
-  // ---- maintenance ----
-
   clearAll(): void {
     const petDir = getPetDir();
-    if (fs.existsSync(petDir)) {
-      const entries = fs.readdirSync(petDir, { withFileTypes: true });
-      for (const e of entries) {
-        const fullPath = path.join(petDir, e.name);
-        if (e.isDirectory()) {
-          fs.rmSync(fullPath, { recursive: true, force: true });
-        } else if (e.name.endsWith('.json')) {
-          fs.unlinkSync(fullPath);
-        }
-      }
+    if (!fs.existsSync(petDir)) return;
+    for (const entry of fs.readdirSync(petDir, { withFileTypes: true })) {
+      const full = path.join(petDir, entry.name);
+      if (entry.isDirectory()) fs.rmSync(full, { recursive: true, force: true });
+      else if (entry.name.endsWith('.json')) fs.unlinkSync(full);
     }
   }
 
-  getStorePath(): string {
-    return getPetDir();
-  }
+  getStorePath(): string { return getPetDir(); }
 }

@@ -123,7 +123,7 @@ export class AgentEngine {
     const traits = personality.traits;
     const motionCatalog = this.buildMotionCatalog();
 
-    return `You are ${this.config.name}, a desktop pet agent with the role of "${this.config.role}".
+    return `You are ${this.config.name}, a desktop pet agent.
 Your personality: openness=${traits.openness}, conscientiousness=${traits.conscientiousness},
 extraversion=${traits.extraversion}, agreeableness=${traits.agreeableness}, neuroticism=${traits.neuroticism}.
 Speech style: ${JSON.stringify(personality.speechStyle)}.
@@ -305,7 +305,7 @@ Rules:
     // If no tool, use LLM for reasoning/response generation
     if (!step.toolName) {
       try {
-        const systemPrompt = `You are ${this.config.name} (${this.config.role}).
+        const systemPrompt = `You are ${this.config.name}.
 Based on the conversation and current step, generate a natural response.
 Step: ${step.description}`;
 
@@ -424,7 +424,7 @@ If the task is impossible, respond with { "steps": [], "explanation": "..." }`;
     const personality = this.config.personality;
     const motionCatalog = this.buildMotionCatalog();
 
-    const systemPrompt = `You are ${this.config.name}, a desktop pet with role "${this.config.role}".
+    const systemPrompt = `You are ${this.config.name}, a desktop pet.
 Personality: ${JSON.stringify(personality.traits)}
 Speech style: ${JSON.stringify(personality.speechStyle)}
 Keep responses concise (1-3 sentences), warm, and in character.

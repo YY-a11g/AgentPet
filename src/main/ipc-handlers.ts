@@ -264,7 +264,7 @@ export function registerIPCHandlers(ctx: IPCHandlerContext): void {
 
     const menu = Menu.buildFromTemplate([
       {
-        label: pet ? `${pet.config.name} — ${pet.config.role}` : 'AgentPet',
+        label: pet ? `${pet.config.name} — ${pet.config.name}` : 'AgentPet',
         enabled: false,
       },
       { type: 'separator' },

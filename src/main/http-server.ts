@@ -214,7 +214,6 @@ export function startHttpServer(ctx: HttpServerContext): http.Server {
         const pet = petManager.getPet(petId);
         if (!pet) return json(res, { error: 'Pet not found' }, 404);
         if (body.name) pet.config.name = body.name;
-        if (body.role) pet.config.role = body.role;
         if (body.personality) pet.config.personality = body.personality;
         petManager.persistPetState(pet);
         return json(res, { success: true });
