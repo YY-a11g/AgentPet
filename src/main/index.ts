@@ -103,14 +103,14 @@ app.whenReady().then(async () => {
     baseUrl: config.llm.baseUrl || undefined,
     temperature: config.llm.temperature,
     maxTokens: config.llm.maxTokens,
-  };
+  } as any;
 
   console.log(`[AgentPet] LLM: provider=${llmConfig.provider} model=${llmConfig.model} apiKey=${llmConfig.apiKey ? 'configured' : 'not set'}`);
 
   // Restore saved runtime config (mouse interactions, behavior mappings, etc.)
   const savedRuntimeConfig = persistence.loadRuntimeConfig();
   if (savedRuntimeConfig) {
-    ConfigRuntime.setAll(savedRuntimeConfig );
+    ConfigRuntime.setAll(savedRuntimeConfig as any);
     console.log('[AgentPet] Runtime config restored from disk');
   }
 
@@ -210,8 +210,6 @@ with a personality. Keep responses short (1-3 sentences). Use your tools when he
   } else {
     // Create default pet (first run)
     const defaultPet = petManager.createPet({});
-    petManager.getToolScheduler().setPetPermissions(
-    );
 
     const win = windowManager.createWindow(defaultPet.config.id, defaultPet.state.position);
     win.browserWindow.webContents.on('did-finish-load', () => {
@@ -325,8 +323,8 @@ function createTray(): void {
     {
       label: '协调策略',
       submenu: [
-        { label: '中央协调 (Central)', click: () => petManager.setCoordinationStrategy('central' ) },
-        { label: '民主协商 (Democratic)', click: () => petManager.setCoordinationStrategy('democratic' ) },
+        { label: '中央协调 (Central)', click: () => petManager.setCoordinationStrategy('central' as any) },
+        { label: '民主协商 (Democratic)', click: () => petManager.setCoordinationStrategy('democratic' as any) },
       ],
     },
     { type: 'separator' },
