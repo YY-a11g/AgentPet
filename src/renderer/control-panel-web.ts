@@ -79,6 +79,13 @@ document.querySelectorAll('.tab').forEach(tab => {
 // ============================================================
 async function loadPets() {
   pets = await api('GET', '/api/pets');
+  // Load avatars for each pet
+  for (const p of pets) {
+    try {
+      const r = await api('GET', '/api/pets/' + encodeURIComponent(p.petId) + '/avatar');
+      p.avatarUrl = r.dataUrl || '';
+    } catch (_) { p.avatarUrl = ''; }
+  }
   renderPetList();
   updatePetSelects();
   renderContactList();
@@ -445,7 +452,9 @@ function renderContactList() {
     const activeClass = p.petId === activeChatPetId ? ' active' : '';
     const hasUnread = lastMsg && lastMsg.role === 'pet' && p.petId !== activeChatPetId;
     return '<div class="contact-item' + activeClass + '" onclick="selectChatContact(\'' + escAttr(p.petId) + '\')">' +
-      '<div class="contact-avatar ' + escAttr(p.role) + '">' + esc(getInitials(p.name)) + '</div>' +
+      (p.avatarUrl
+        ? '<img src="' + escAttr(p.avatarUrl) + '" style="width:36px;height:36px;border-radius:50%;object-fit:cover;flex-shrink:0;">'
+        : '<div class="contact-avatar" style="background:linear-gradient(135deg,#ff9966,#f97316);">' + esc(getInitials(p.name)) + '</div>') +
       '<div class="contact-info">' +
         '<div class="contact-name">' + esc(p.name) + '</div>' +
         '<div class="contact-preview">' + esc(preview) + '</div>' +
@@ -480,10 +489,10 @@ async function selectChatContact(petId: string) {
   content.style.display = 'flex';
 
   const header = document.getElementById('chat-dialog-header')!;
-  header.innerHTML = '<div class="chat-dialog-header-avatar ' + escAttr(pet.role) + '" style="background:' + getRoleColor(pet.role) + ';">' +
-    esc(getInitials(pet.name)) + '</div>' +
-    '<div><div style="font-size:13px;font-weight:600;">' + esc(pet.name) + '</div>' +
-    '<div style="font-size:10px;color:var(--text-muted);">' + esc(pet.role) + '</div></div>';
+  header.innerHTML = (pet.avatarUrl
+    ? '<img src="' + escAttr(pet.avatarUrl) + '" style="width:36px;height:36px;border-radius:50%;object-fit:cover;flex-shrink:0;">'
+    : '<div class="chat-dialog-header-avatar" style="background:linear-gradient(135deg,#ff9966,#f97316);">' + esc(getInitials(pet.name)) + '</div>') +
+    '<div style="font-size:13px;font-weight:600;">' + esc(pet.name) + '</div>';
 
   // Load shared history from server
   try {
