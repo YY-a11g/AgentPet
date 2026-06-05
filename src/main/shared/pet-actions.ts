@@ -101,10 +101,31 @@ export function openChatWindow(
   });
 
   chatWin.webContents.on('did-finish-load', () => {
+    // Try to load avatar from pet folder
+    let avatarUrl = '';
+    try {
+      const petDir = require('path').resolve(__dirname, '..', '..', '..', 'Pet');
+      const entries = require('fs').readdirSync(petDir, { withFileTypes: true });
+      for (const e of entries) {
+        if (!e.isDirectory()) continue;
+        const cfgPath = require('path').join(petDir, e.name, 'config.json');
+        if (require('fs').existsSync(cfgPath)) {
+          const cfg = JSON.parse(require('fs').readFileSync(cfgPath, 'utf8'));
+          if (cfg.config?.id === petId) {
+            const avPath = require('path').join(petDir, e.name, 'avatar.png');
+            if (require('fs').existsSync(avPath)) {
+              avatarUrl = 'data:image/png;base64,' + require('fs').readFileSync(avPath).toString('base64');
+            }
+            break;
+          }
+        }
+      }
+    } catch (_) { /* ignore */ }
     chatWin.webContents.send('chat:init', {
       petId,
       petName: pet.config.name,
       petColor,
+      petAvatar: avatarUrl,
     });
   });
 

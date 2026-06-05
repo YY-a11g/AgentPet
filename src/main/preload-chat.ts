@@ -3,7 +3,7 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('chatAPI', {
-  onInit: (callback: (data: { petId: string; petName: string; petColor: string }) => void) => {
+  onInit: (callback: (data: { petId: string; petName: string; petColor: string; petAvatar?: string }) => void) => {
     ipcRenderer.on('chat:init', (_event: any, data: any) => callback(data));
   },
   onResponse: (callback: (data: { text: string }) => void) => {

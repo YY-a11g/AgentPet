@@ -12,6 +12,7 @@
   var petId = '';
   var petName = 'Pet';
   var petColor = '#ff9966';
+  var petAvatar = '';
   var isThinking = false;
 
   // ---- DOM ----
@@ -26,13 +27,23 @@
     petId = data.petId;
     petName = data.petName;
     petColor = data.petColor;
+    petAvatar = data.petAvatar || '';
 
     document.title = petName + ' - Chat';
     document.getElementById('pet-name').textContent = petName;
 
     var avatar = document.getElementById('pet-avatar');
-    avatar.style.background = petColor;
-    avatar.textContent = petName[0] || '宠';
+    if (petAvatar) {
+      avatar.innerHTML = '';
+      var img = document.createElement('img');
+      img.src = petAvatar;
+      img.style.cssText = 'width:100%;height:100%;border-radius:50%;object-fit:cover;';
+      avatar.appendChild(img);
+      avatar.style.background = 'none';
+    } else {
+      avatar.style.background = petColor;
+      avatar.textContent = petName[0] || '宠';
+    }
 
     document.documentElement.style.setProperty('--pet-color', petColor);
     sendBtn.style.background = petColor;
