@@ -115,7 +115,10 @@ export function openChatWindow(
 
 export type ModelEntry = { name: string; path: string; modelType: string };
 
+let _modelCache: ModelEntry[] | null = null;
+
 export function scanModels(): ModelEntry[] {
+  if (_modelCache) return _modelCache;
   const results: ModelEntry[] = [];
 
   // Live2D models (*.model3.json in live2d_model/)
@@ -227,8 +230,11 @@ export function scanModels(): ModelEntry[] {
     } catch (_) { /* skip */ }
   }
 
+  _modelCache = results;
   return results;
 }
+
+export function invalidateModelCache(): void { _modelCache = null; }
 
 // ---- Animation scanning (.vrma files) ----
 

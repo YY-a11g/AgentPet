@@ -926,7 +926,13 @@ export function destroyVRM(): void {
   }
 
   if (renderer) {
-    try { renderer.dispose(); } catch (_) { /* ignore */ }
+    try {
+      if (renderer.domElement?.parentNode) {
+        renderer.domElement.parentNode.removeChild(renderer.domElement);
+      }
+      renderer.dispose();
+      renderer.forceContextLoss?.();
+    } catch (_) { /* ignore */ }
     renderer = null;
   }
 

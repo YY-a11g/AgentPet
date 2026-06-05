@@ -351,6 +351,7 @@ ipcRenderer.on('pet:init', async (_event: any, data: any) => {
       await vrm.initVRM(container, modelPath, window.innerWidth, window.innerHeight, animCfg);
       setupResizeObserver();
       vrm.playStateMotion(agentState);
+      stopFallbackRendering();
       console.log('[PetWindow] VRM initialized successfully with:', modelPath);
     } catch (err: any) {
       console.error('[PetWindow] VRM init FAILED:', err.message);
@@ -717,7 +718,16 @@ ipcRenderer.on('pet:mouseConfig', (_event: any, config: any) => {
 });
 
 // ---- Fallback: Canvas 2D rendering when Live2D is unavailable ----
+let _fallbackFrameId: number | null = null;
+function stopFallbackRendering(): void {
+  if (_fallbackFrameId !== null) {
+    cancelAnimationFrame(_fallbackFrameId);
+    _fallbackFrameId = null;
+  }
+}
+
 function showFallbackRendering(): void {
+  stopFallbackRendering();
   const canvas = document.createElement('canvas');
   canvas.id = 'pet-canvas-fallback';
   canvas.width = window.innerWidth;
@@ -761,9 +771,9 @@ function showFallbackRendering(): void {
     ctx.textAlign = 'center';
     ctx.fillText(petConfig?.name || 'Pet', cx, cy + 72);
 
-    requestAnimationFrame(fallbackLoop);
+    _fallbackFrameId = requestAnimationFrame(fallbackLoop);
   }
-  requestAnimationFrame(fallbackLoop);
+  _fallbackFrameId = requestAnimationFrame(fallbackLoop);
 }
 
 function getFallbackColor(): string {
