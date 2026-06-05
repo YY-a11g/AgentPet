@@ -25,6 +25,15 @@ try {
   console.error('[PetWindow] VRM module failed:', err.message);
 }
 
+// Load GLB renderer (Three.js GLTFLoader for standard glTF models)
+let glb: any = null;
+try {
+  glb = require('./glb-renderer');
+  console.log('[PetWindow] GLB module loaded');
+} catch (err: any) {
+  console.error('[PetWindow] GLB module failed:', err.message);
+}
+
 // Load bubble manager
 let BubbleManager: any = null;
 let bubbles: any = null;
@@ -44,6 +53,7 @@ let modelType: string = 'live2d-cubism';  // 'live2d-cubism' | '3d-vrm' | '2d-sp
 // ---- Renderer dispatch ----
 function activeRenderer(): any {
   if (modelType === '3d-vrm' && vrm) return vrm;
+  if (modelType === '3d-glb' && glb) return glb;
   return live2d;
 }
 
@@ -266,9 +276,10 @@ window.addEventListener('contextmenu', (e: MouseEvent) => {
 
 // ---- Mouse wheel zoom (3D models only) ----
 window.addEventListener('wheel', (e: WheelEvent) => {
-  if (modelType === '3d-vrm' && vrm?.zoomCamera) {
+  if ((modelType === '3d-vrm' && vrm?.zoomCamera) || (modelType === '3d-glb' && glb?.zoomCamera)) {
     e.preventDefault();
-    vrm.zoomCamera(e.deltaY);
+    const r = activeRenderer();
+    if (r?.zoomCamera) r.zoomCamera(e.deltaY);
   }
 }, { passive: false });
 
@@ -284,6 +295,18 @@ ipcRenderer.on('pet:init', async (_event: any, data: any) => {
   // Detect model type from config appearance
   modelType = data.config.appearance?.modelType || 'live2d-cubism';
   console.log('[PetWindow] Model type:', modelType);
+
+  // Clean up stale animation config on init. Animation paths from
+  // a different model type (e.g. GLB) should not leak into this one.
+  if (data.config?.appearance) {
+    const idle = data.config.appearance.idleAnimation;
+    if (idle && typeof idle === 'string') {
+      // .glb paths belong to GLB models, not VRM/Live2D
+      if (idle.toLowerCase().endsWith('.glb')) {
+        delete data.config.appearance.idleAnimation;
+      }
+    }
+  }
 
   // Initialize bubble manager now that we have a pet
   if (BubbleManager && !bubbles) {
@@ -312,6 +335,8 @@ ipcRenderer.on('pet:init', async (_event: any, data: any) => {
     modelPath = configuredPath;
   } else if (modelType === '3d-vrm') {
     modelPath = path.resolve('vrm_model/test_avatar.vrm');
+  } else if (modelType === '3d-glb') {
+    modelPath = path.resolve('glb_model');
   } else {
     modelPath = path.resolve('live2d_model/mao_pro_zh/runtime/mao_pro.model3.json');
   }
@@ -349,6 +374,26 @@ ipcRenderer.on('pet:init', async (_event: any, data: any) => {
         showFallbackRendering();
       }
     }
+  } else if (modelType === '3d-glb' && glb) {
+    try {
+      console.log('[PetWindow] Initializing GLB renderer...');
+      await glb.initGLB(container, modelPath, window.innerWidth, window.innerHeight);
+      setupResizeObserver();
+      glb.playStateMotion(agentState);
+      console.log('[PetWindow] GLB initialized successfully with:', modelPath);
+    } catch (err: any) {
+      console.error('[PetWindow] GLB init FAILED:', err.message);
+      if (bubbles) bubbles.showStatus('GLB 加载失败: ' + err.message, 6000);
+      if (live2d) {
+        modelType = 'live2d-cubism';
+        modelPath = path.resolve('live2d_model/mao_pro_zh/runtime/mao_pro.model3.json');
+        try {
+          await live2d.initLive2D(container, modelPath, window.innerWidth, window.innerHeight);
+          setupResizeObserver();
+          live2d.playStateMotion(agentState);
+        } catch (_) { showFallbackRendering(); }
+      } else { showFallbackRendering(); }
+    }
   } else if (live2d) {
     try {
       console.log('[PetWindow] Initializing Live2D renderer...');
@@ -372,11 +417,7 @@ ipcRenderer.on('pet:stateUpdate', (_event: any, update: any) => {
     agentState = update.agentState;
     const r = activeRenderer();
     if (r?.playStateMotion) {
-      r.playStateMotion(agentState, {
-        speed: update.speedMultiplier,
-        amplitude: update.amplitudeMultiplier,
-        intensity: update.intensityMultiplier,
-      });
+      r.playStateMotion(update.agentState);
     }
   }
 });
@@ -385,10 +426,8 @@ ipcRenderer.on('pet:showBubble', (_event: any, text: string, duration: number) =
   if (bubbles) bubbles.showStatus(text, duration);
 });
 
-ipcRenderer.on('pet:showChatBubble', (_event: any, data: { text: string } | string) => {
-  if (!bubbles) return;
-  const text = typeof data === 'string' ? data : data.text;
-  bubbles.showSpeech(text);
+ipcRenderer.on('pet:showChatBubble', () => {
+  // Chat bubbles are now handled via a dedicated speech bubble window.
 });
 
 // ---- Model switching at runtime ----
@@ -427,6 +466,8 @@ ipcRenderer.on('pet:switchModel', async (_event: any, newModelPath: string) => {
   const lowerPath = newModelPath.toLowerCase();
   if (lowerPath.endsWith('.vrm')) {
     newModelType = '3d-vrm';
+  } else if (lowerPath.endsWith('.glb')) {
+    newModelType = '3d-glb';
   } else if (lowerPath.endsWith('.model3.json')) {
     newModelType = 'live2d-cubism';
   } else {
@@ -437,6 +478,8 @@ ipcRenderer.on('pet:switchModel', async (_event: any, newModelPath: string) => {
         const entries: string[] = require('fs').readdirSync(newModelPath);
         if (entries.some((f: string) => f.toLowerCase().endsWith('.vrm'))) {
           newModelType = '3d-vrm';
+        } else if (entries.some((f: string) => f.toLowerCase().endsWith('.glb'))) {
+          newModelType = '3d-glb';
         } else {
           newModelType = 'live2d-cubism';
         }
@@ -450,9 +493,15 @@ ipcRenderer.on('pet:switchModel', async (_event: any, newModelPath: string) => {
 
   // Keep petConfig.appearance in sync with the new model so animation
   // paths resolve relative to the correct model directory.
+  // Clear animation config from previous model type to prevent leaks
+  // (e.g. GLB idleAnimation paths applied to VRM).
   if (petConfig?.appearance) {
     petConfig.appearance.modelPath = newModelPath;
     petConfig.appearance.modelType = newModelType;
+    if (newModelType !== modelType) {
+      delete petConfig.appearance.idleAnimation;
+      petConfig.appearance.animations = {};
+    }
   }
 
   // Build animation config from current appearance (only fields that are set)
@@ -468,16 +517,23 @@ ipcRenderer.on('pet:switchModel', async (_event: any, newModelPath: string) => {
       if (bubbles) bubbles.showStatus('VRM 模块未加载，无法切换', 4000);
       return;
     }
+    if (newModelType === '3d-glb' && !glb) {
+      console.error('[PetWindow] Cannot switch to GLB: GLB module failed to load');
+      if (bubbles) bubbles.showStatus('GLB 模块未加载，无法切换', 4000);
+      return;
+    }
     if (newModelType === 'live2d-cubism' && !live2d) {
       console.error('[PetWindow] Cannot switch to Live2D: Live2D module failed to load');
       if (bubbles) bubbles.showStatus('Live2D 模块未加载，无法切换', 4000);
       return;
     }
 
-    // Destroy current renderer
-    const oldR = activeRenderer();
-    if (oldR?.destroyLive2D) oldR.destroyLive2D();
-    else if (oldR?.destroyVRM) oldR.destroyVRM();
+    // Destroy current renderer based on the ACTUAL modelType.
+    // Also explicitly destroy any other renderer that might be running
+    // to prevent stale render loops / canvases from leaking.
+    if (vrm?.destroyVRM) { try { vrm.destroyVRM(); } catch (_) { /* */ } }
+    if (glb?.destroyGLB) { try { glb.destroyGLB(); } catch (_) { /* */ } }
+    if (live2d?.destroyLive2D) { try { live2d.destroyLive2D(); } catch (_) { /* */ } }
 
     modelType = newModelType;
     modelPath = newModelPath;
@@ -506,6 +562,25 @@ ipcRenderer.on('pet:switchModel', async (_event: any, newModelPath: string) => {
         console.error('[PetWindow] Full error:', err);
         if (bubbles) bubbles.showStatus('VRM 加载失败: ' + err.message, 6000);
         // Revert to previous renderer instead of silently falling back
+        modelType = 'live2d-cubism';
+        modelPath = path.resolve('live2d_model/mao_pro_zh/runtime/mao_pro.model3.json');
+        try {
+          await live2d.initLive2D(container, modelPath, window.innerWidth, window.innerHeight);
+          setupResizeObserver();
+          live2d.playStateMotion(agentState);
+        } catch (_) {
+          showFallbackRendering();
+        }
+      }
+    } else if (r?.initGLB) {
+      try {
+        await r.initGLB(container, modelPath, window.innerWidth, window.innerHeight);
+        setupResizeObserver();
+        r.playStateMotion(agentState);
+        console.log('[PetWindow] Switched to GLB backend');
+      } catch (err: any) {
+        console.error('[PetWindow] GLB switch FAILED:', err.message);
+        if (bubbles) bubbles.showStatus('GLB 加载失败: ' + err.message, 6000);
         modelType = 'live2d-cubism';
         modelPath = path.resolve('live2d_model/mao_pro_zh/runtime/mao_pro.model3.json');
         try {
@@ -547,6 +622,19 @@ ipcRenderer.on('pet:switchModel', async (_event: any, newModelPath: string) => {
         r.getAvailableMotionGroups().join(', '));
     } catch (err: any) {
       console.error('[PetWindow] VRM model reload failed:', err.message);
+      showFallbackRendering();
+    }
+  } else if (r?.destroyGLB) {
+    try {
+      r.destroyGLB();
+      await r.initGLB(container, modelPath, window.innerWidth, window.innerHeight);
+      setupResizeObserver();
+      validateMouseConfig();
+      r.playStateMotion(agentState);
+      console.log('[PetWindow] GLB model reloaded, available clips:',
+        r.getAvailableMotionGroups().join(', '));
+    } catch (err: any) {
+      console.error('[PetWindow] GLB model reload failed:', err.message);
       showFallbackRendering();
     }
   }
@@ -599,9 +687,18 @@ function validateMouseConfig(): void {
 }
 
 // ---- Motion triggering from control panel ----
-ipcRenderer.on('pet:triggerMotion', (_event: any, motion: string) => {
+ipcRenderer.on('pet:triggerMotion', (_event: any, data: any) => {
   const r = activeRenderer();
+  // Support both old string format and new object format
+  const motion = typeof data === 'string' ? data : data.motion;
+  const actionFile = typeof data === 'string' ? '' : (data.file || '');
+  const actionPath = typeof data === 'string' ? '' : (data.path || '');
+
   if (r?.playStateMotion) r.playStateMotion(motion);
+  // Also trigger file-based action if the renderer supports it
+  if (actionPath && r?.triggerAction) {
+    r.triggerAction(actionPath, actionFile);
+  }
 });
 
 // ---- Mouse interaction config updates ----

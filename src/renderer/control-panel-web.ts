@@ -39,9 +39,6 @@ function showToast(message: string, type: 'success' | 'error' | 'info' = 'succes
 // ============================================================
 let pets: any[] = [];
 let models: { name: string; path: string; modelType: string }[] = [];
-let modelAnimations: { name: string; path: string; source: string }[] = [];
-// State → animation mapping being configured
-let actionAnimMap: Record<string, string> = {};
 let activePetId: string = '';
 
 // ---- Mouse config state ----
@@ -178,7 +175,7 @@ function renderModelSelect() {
   const sel = document.getElementById('model-select') as HTMLSelectElement;
   sel.innerHTML = '<option value="">-- 选择模型 --</option>' +
     models.map(m => {
-      const typeLabel = m.modelType === '3d-vrm' ? '[3D VRM]' : '[Live2D]';
+      const typeLabel = m.modelType === '3d-vrm' ? '[3D VRM]' : m.modelType === '3d-glb' ? '[3D GLB]' : '[Live2D]';
       return '<option value="' + esc(m.path) + '">' + typeLabel + ' ' + esc(m.name) + '</option>';
     }).join('');
 }
@@ -262,92 +259,78 @@ async function refreshModels() {
 function onModelSelect() {
   const modelPath = (document.getElementById('model-select') as HTMLSelectElement).value;
   const model = models.find(m => m.path === modelPath);
-  const typeLabel = model?.modelType === '3d-vrm' ? '3D VRM' : model?.modelType === 'live2d-cubism' ? 'Live2D' : '';
+  const typeLabel = model?.modelType === '3d-vrm' ? '3D VRM' : model?.modelType === '3d-glb' ? '3D GLB' : model?.modelType === 'live2d-cubism' ? 'Live2D' : '';
   (document.getElementById('model-info')!).textContent = model
     ? (typeLabel ? '[' + typeLabel + '] ' : '') + '路径: ' + model.path
     : '';
-
-  // Show VRM animation config for VRM models
-  const animCfg = document.getElementById('vrm-anim-config')!;
-  if (model?.modelType === '3d-vrm') {
-    animCfg.style.display = 'block';
-    loadModelAnimations(modelPath);
-  } else {
-    animCfg.style.display = 'none';
-  }
+  loadActionList();
 }
 
-async function loadModelAnimations(modelPath: string) {
-  try {
-    modelAnimations = await api('GET', '/api/animations?model=' + encodeURIComponent(modelPath));
-  } catch (_) {
-    modelAnimations = [];
-  }
-  renderIdleSelect();
-  renderActionAnimList();
-}
+// ============================================================
+// Unified action list (Live2D + VRM + GLB)
+// ============================================================
+let unifiedActions: any[] = [];
 
-function renderIdleSelect() {
-  const sel = document.getElementById('idle-anim-select') as HTMLSelectElement;
-  sel.innerHTML = '<option value="procedural">程序化空闲动画 (默认)</option>' +
-    modelAnimations.map(a =>
-      '<option value="' + esc(a.path) + '">' + esc(a.name) + ' [' + a.source + ']</option>'
-    ).join('');
-}
-
-const ANIM_STATES = [
-  { key: 'success', label: '成功 (Success)' },
-  { key: 'error', label: '错误 (Error)' },
-  { key: 'surprised', label: '惊讶 (Surprised)' },
-  { key: 'tap', label: '点击 (Tap)' },
-  { key: 'thinking', label: '思考 (Thinking)' },
-  { key: 'speaking', label: '说话 (Speaking)' },
-];
-
-function renderActionAnimList() {
-  const el = document.getElementById('action-anim-list')!;
-  if (modelAnimations.length === 0) {
-    el.innerHTML = '<span class="text-muted">此模型无可用的 .vrma 动作文件</span>';
+async function loadActionList() {
+  const modelPath = (document.getElementById('model-select') as HTMLSelectElement).value;
+  const model = models.find(m => m.path === modelPath);
+  if (!model) {
+    document.getElementById('action-list')!.innerHTML = '<span class="text-muted">请先选择模型</span>';
     return;
   }
-  el.innerHTML = ANIM_STATES.map(s => {
-    const curVal = actionAnimMap[s.key] || '';
-    let opts = '<option value="">-- 未映射 --</option>';
-    for (const a of modelAnimations) {
-      const sel = a.path === curVal ? ' selected' : '';
-      opts += '<option value="' + esc(a.path) + '"' + sel + '>' + esc(a.name) + ' [' + a.source + ']</option>';
-    }
-    return '<div style="display:flex; align-items:center; gap:8px; margin-bottom:4px;">' +
-      '<span style="min-width:100px; font-size:12px;">' + esc(s.label) + '</span>' +
-      '<select onchange="onActionAnimChange(\'' + esc(s.key) + '\', this.value)" style="flex:1; font-size:12px;">' + opts + '</select>' +
+  try {
+    unifiedActions = await api('GET',
+      '/api/unified-actions?model=' + encodeURIComponent(model.path) +
+      '&type=' + encodeURIComponent(model.modelType));
+  } catch (_) { unifiedActions = []; }
+  renderActionList();
+}
+
+function renderActionList() {
+  const el = document.getElementById('action-list')!;
+  if (unifiedActions.length === 0) {
+    el.innerHTML = '<span class="text-muted">此模型无可用的动作文件</span>';
+    return;
+  }
+  el.innerHTML = unifiedActions.map((a, i) => {
+    const srcBadge = a.source === 'shared'
+      ? '<span style="background:var(--accent);color:#fff;font-size:9px;padding:1px 4px;border-radius:2px;">共享</span>'
+      : '';
+    const loopBadge = a.isLoop
+      ? '<span style="background:var(--green-soft);color:var(--green);font-size:9px;padding:1px 4px;border-radius:2px;">循环</span>'
+      : '';
+    const autoBadge = a.autoTrigger
+      ? '<span style="background:#e8e0f0;color:#7c3aed;font-size:9px;padding:1px 4px;border-radius:2px;">自动</span>'
+      : '';
+    return '<div style="display:flex;align-items:flex-start;gap:8px;padding:6px 0;border-bottom:1px solid var(--border);">' +
+      '<div style="flex:1;">' +
+        '<div style="display:flex;align-items:center;gap:4px;margin-bottom:2px;">' +
+          '<strong>' + esc(a.name) + '</strong>' + srcBadge + loopBadge + autoBadge +
+        '</div>' +
+        '<div style="color:var(--text-muted);font-size:11px;">' + esc(a.description || '无描述') + '</div>' +
+        '<div style="margin-top:2px;">' +
+          '<span style="font-size:9px;color:var(--text-muted);">状态: ' + esc(a.triggerState) + '</span>' +
+          (a.duration ? '<span style="font-size:9px;color:var(--text-muted);margin-left:6px;">时长: ' + esc(a.duration) + '</span>' : '') +
+        '</div>' +
+      '</div>' +
+      '<button class="btn-sm" style="font-size:10px;flex-shrink:0;" onclick="triggerAction(' + i + ')">触发</button>' +
       '</div>';
   }).join('');
 }
 
-function onIdleAnimChange() {
-  // Preview only — saved on apply
-}
-
-function onActionAnimChange(stateKey: string, animPath: string) {
-  if (animPath) {
-    actionAnimMap[stateKey] = animPath;
-  } else {
-    delete actionAnimMap[stateKey];
-  }
-}
-
-async function applyAnimConfig() {
-  if (!activePetId) { showToast('请先选择宠物', 'error'); return; }
-  const idleAnim = (document.getElementById('idle-anim-select') as HTMLSelectElement).value;
+async function triggerAction(index: number) {
+  const a = unifiedActions[index];
+  if (!a || !activePetId) return;
   try {
-    await api('POST', '/api/pets/' + encodeURIComponent(activePetId) + '/anim-config', {
-      idleAnimation: idleAnim,
-      animations: actionAnimMap,
+    // Send the action file + path so the renderer can load and play it
+    await api('POST', '/api/pets/' + encodeURIComponent(activePetId) + '/motion', {
+      motion: a.triggerState || a.name,
+      file: a.file,
+      path: a.path,
+      modelType: a.modelType,
     });
-    showToast('动画配置已保存', 'success');
-  } catch (e: any) {
-    showToast('保存失败: ' + e.message, 'error');
-  }
+    showToast('已触发: ' + a.name, 'info');
+  } catch (e: any) { showToast('触发失败: ' + e.message, 'error'); }
 }
 
 async function applyModel() {

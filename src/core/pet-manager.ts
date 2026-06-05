@@ -369,6 +369,8 @@ export class PetManager {
       const lowerPath = modelPath.toLowerCase();
       if (lowerPath.endsWith('.vrm')) {
         pet.config.appearance.modelType = '3d-vrm' as any;
+      } else if (lowerPath.endsWith('.glb')) {
+        pet.config.appearance.modelType = '3d-glb' as any;
       } else if (lowerPath.endsWith('.model3.json')) {
         pet.config.appearance.modelType = 'live2d-cubism' as any;
       } else {
@@ -380,6 +382,8 @@ export class PetManager {
             const entries: string[] = fs.readdirSync(modelPath);
             if (entries.some((f: string) => f.toLowerCase().endsWith('.vrm'))) {
               pet.config.appearance.modelType = '3d-vrm' as any;
+            } else if (entries.some((f: string) => f.toLowerCase().endsWith('.glb'))) {
+              pet.config.appearance.modelType = '3d-glb' as any;
             }
           }
         } catch (_) { /* not a directory, keep existing modelType */ }

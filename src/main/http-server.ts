@@ -9,7 +9,7 @@ import { CoordinationStrategy, PetConfig } from '../core/types';
 import { ConfigRuntime } from '../core/config-runtime';
 import {
   createPetWithWindow, destroyPetWithWindow, petListSummary,
-  scanModels, scanAnimations, resolveModelPath, getModelDir,
+  scanModels, scanAnimations, scanUnifiedActions, resolveModelPath, getModelDir,
 } from './shared/pet-actions';
 
 export type HttpServerContext = {
@@ -125,6 +125,7 @@ function matchRoute(method: string, url: string): RegExpMatchArray | null {
     ['GET',    '/api/pets/:id/motions',             /^\/api\/pets\/([^\/]+)\/motions$/],
     ['POST',   '/api/pets/:id/anim-config',         /^\/api\/pets\/([^\/]+)\/anim-config$/],
     ['GET',    '/api/animations',                   /^\/api\/animations$/],
+    ['GET',    '/api/unified-actions',              /^\/api\/unified-actions$/],
   ];
 
   for (const [rmethod, , regex] of routes) {
@@ -220,7 +221,13 @@ export function startHttpServer(ctx: HttpServerContext): http.Server {
         const body = await readBody(req);
         const win = windowManager.getWindow(petId);
         if (!win || win.browserWindow.isDestroyed()) return json(res, { error: 'Pet window not found' }, 404);
-        win.browserWindow.webContents.send('pet:triggerMotion', body.motion);
+        // Forward full action info to renderer: name, file, path, modelType
+        win.browserWindow.webContents.send('pet:triggerMotion', {
+          motion: body.motion,
+          file: body.file || body.motion,
+          path: body.path || '',
+          modelType: body.modelType || '',
+        });
         return json(res, { success: true });
       }
 
@@ -259,7 +266,7 @@ export function startHttpServer(ctx: HttpServerContext): http.Server {
           // Show speech bubble on the pet window
           const win = windowManager.getWindow(petId);
           if (win && !win.browserWindow.isDestroyed()) {
-            win.browserWindow.webContents.send('pet:showChatBubble', { text: response });
+            windowManager.showSpeechBubble(petId, response, 8000);
           }
 
           return json(res, { text: response });
@@ -282,6 +289,12 @@ export function startHttpServer(ctx: HttpServerContext): http.Server {
       if (req.method === 'GET' && url.pathname === '/api/animations') {
         const modelPath = url.searchParams.get('model') || '';
         return json(res, scanAnimations(modelPath));
+      }
+
+      if (req.method === 'GET' && url.pathname === '/api/unified-actions') {
+        const modelPath = url.searchParams.get('model') || '';
+        const modelType = url.searchParams.get('type') || '';
+        return json(res, scanUnifiedActions(modelPath, modelType));
       }
 
       // ---- Config ----

@@ -33,9 +33,8 @@ import { injectDiffuseIBL, createIblProbeController, EnvMode } from './vrm/ibl';
 import { prepareVrmOutlineRuntime, disposeVrmOutlineRuntime, patchOutlineForMaterial } from './vrm/outline';
 import { createBlinkState, createSaccadeState, updateBlink, updateSaccades, instantUpdateSaccades, BlinkState, SaccadeState } from './vrm/animation';
 import { createEyeTrackingContext, createEyeTrackingState, computeVRMFocusTarget, updateDefaultLookAt, EyeTrackingContext, EyeTrackingState, TrackingMode } from './vrm/eye-tracking';
-import { createSkeletonState, SkeletonState } from './vrm/skeleton';
-import { createIdleAnimator, updateIdleAnimation, setIdleState, IdleAnimator } from './vrm/idle-animation';
-import { createReactionState, updateReactions, triggerReaction, ReactionState } from './vrm/reaction';
+import { createSkeletonState, SkeletonState, resetAllBones } from './vrm/skeleton';
+import { createReactionState, updateReactions, ReactionState } from './vrm/reaction';
 import { createEmoteState, updateEmote, setEmotion, setEmotionWithResetAfter, disposeEmote, EmoteState } from './vrm/expression';
 
 export interface VrmAnimationConfig {
@@ -90,7 +89,6 @@ let saccadeState: SaccadeState | null = null;
 let eyeTrackingCtx: EyeTrackingContext | null = null;
 let eyeTrackingState: EyeTrackingState = createEyeTrackingState();
 let skeletonState: SkeletonState | null = null;
-let idleAnimator: IdleAnimator | null = null;
 let reactionState: ReactionState | null = null;
 let emoteState: EmoteState | null = null;
 // .vrma animation playback
@@ -100,6 +98,10 @@ let idleClipAction: any = null;  // THREE.AnimationAction
 // Action animation state → vrma path mapping + clip cache
 let actionAnimMap: Record<string, string> = {};
 let actionClipCache: Map<string, any> = new Map();
+// Track when a one-shot VRMA was active — used to detect clip end
+let _wasActiveClip: boolean = false;
+// Active one-shot action — tracked so we can stop it when a new one triggers
+let _activeOneShot: any = null;
 let _screenBounds: { top: number; left: number; height: number; width: number } = { top: 0, left: 0, height: 600, width: 800 };
 let _modelCenter: { x: number; y: number; z: number } = { x: 0, y: 0, z: 0 };
 let _baseCamDist: number = 0;
@@ -321,13 +323,25 @@ function renderLoop(): void {
       if (blinkState) updateBlink(vrm, blinkState, delta);
       if (saccadeState) updateSaccades(vrm, saccadeState, lookAtBase, delta);
 
-      // .vrma clip playback (runs before procedural idle so it serves as base pose)
+      // .vrma clip playback. One-shot actions (triggerAction) must
+      // override the static T-pose; when they finish, reset bones to
+      // rest pose so the model returns to its default stance.
       if (mixer) mixer.update(delta);
+      const hasActiveClip = mixer && mixer._actions?.some(
+        (a: any) => a.isRunning() && a !== idleClipAction,
+      );
 
-      // 1.5 Procedural animations (apply bone rotations before vrm.update copies normalized→raw)
-      if (idleAnimator && skeletonState) updateIdleAnimation(idleAnimator, delta);
-      if (reactionState && skeletonState) updateReactions(skeletonState, reactionState, delta);
+      if (!hasActiveClip) {
+        if (reactionState && skeletonState) updateReactions(skeletonState, reactionState, delta);
+      }
       if (emoteState) updateEmote(vrm, emoteState, delta);
+
+      // When a one-shot VRMA just finished, reset skeleton to rest pose
+      if (_wasActiveClip && !hasActiveClip && skeletonState) {
+        resetAllBones(skeletonState);
+        _activeOneShot = null;
+      }
+      _wasActiveClip = hasActiveClip;
 
       // 2. VRM subsystems (humanoid, lookAt, springBone, expressions)
       vrm.update(delta);
@@ -368,6 +382,14 @@ export async function initVRM(
   animConfig?: VrmAnimationConfig,
 ): Promise<void> {
   if (isRunning) destroyVRM();
+
+  // Aggressively clear container: remove all child elements (including
+  // any leftover GLB canvases) so only the VRM canvas renders.
+  if (el) {
+    while (el.firstChild) {
+      el.removeChild(el.firstChild);
+    }
+  }
 
   container = el;
   ensureLoaders();
@@ -568,13 +590,23 @@ export async function initVRM(
   // Determine model directory for resolving relative animation paths
   const modelDir = path.dirname(resolvedPath);
 
-  // Store action animation mappings for playStateMotion
-  actionAnimMap = animConfig?.animations || {};
+  // Store action animation mappings for playStateMotion.
+  // Only accept .vrma paths — filter out .glb paths from GLB configs.
+  actionAnimMap = {};
+  if (animConfig?.animations) {
+    for (const [state, p] of Object.entries(animConfig.animations)) {
+      if (typeof p === 'string' && !p.toLowerCase().endsWith('.glb')) {
+        actionAnimMap[state] = p;
+      }
+    }
+  }
   actionClipCache.clear();
 
   // Try to load .vrma idle animation (per-character override).
   // Value 'procedural' (default) means use the built-in procedural idle.
-  if (animConfig?.idleAnimation && animConfig.idleAnimation !== 'procedural') {
+  // Ignore .glb paths — those belong to GLB renderer configs.
+  if (animConfig?.idleAnimation && animConfig.idleAnimation !== 'procedural'
+      && !animConfig.idleAnimation.toLowerCase().endsWith('.glb')) {
     const vrmaPath = resolveAnimationPath(animConfig.idleAnimation, modelDir, animConfig);
     if (vrmaPath) {
       idleClip = await loadVrmaClip(vrm, vrmaPath);
@@ -587,12 +619,8 @@ export async function initVRM(
     }
   }
 
-  // Fall back to procedural idle if no .vrma was loaded
-  if (!idleClipAction && skeletonState.bones.size > 0) {
-    idleAnimator = createIdleAnimator(skeletonState);
-    console.log('[VRM] Using procedural idle animation');
-  }
-
+  // No procedural idle animator — use static rest pose.
+  // VRMA idle animation or triggered actions drive all motion.
   reactionState = createReactionState();
   emoteState = createEmoteState();
 
@@ -671,14 +699,14 @@ function mapStateToEmotion(state: string): string {
 
 // ---- State motion ----
 
-export function playStateMotion(state: string, multipliers?: { speed?: number; amplitude?: number; intensity?: number }): void {
+export function playStateMotion(state: string): void {
   if (!vrm) return;
 
   // 0. Check for mapped .vrma action animation (one-shot)
   const colonIdx = state.indexOf(':');
   const stateKey = colonIdx >= 0 ? state.substring(0, colonIdx).toLowerCase() : state.toLowerCase();
   const vrmaRelPath = actionAnimMap[stateKey] || actionAnimMap[state];
-  if (vrmaRelPath && mixer) {
+  if (vrmaRelPath && mixer && !vrmaRelPath.toLowerCase().endsWith('.glb')) {
     // Resolve relative paths (from scanAnimations) against vrm_model/
     const vrmaPath = path.isAbsolute(vrmaRelPath)
       ? vrmaRelPath
@@ -686,52 +714,25 @@ export function playStateMotion(state: string, multipliers?: { speed?: number; a
     const exists = fs.existsSync(vrmaPath);
 
     if (exists) {
-      // Try cached clip first
+      _stopActiveOneShot();
       let actionClip = actionClipCache.get(vrmaPath);
       if (actionClip) {
-        const action = mixer.clipAction(actionClip);
-        action.setLoop(THREE.LoopOnce);
-        action.clampWhenFinished = true;
-        action.play();
+        _playOneShotClip(actionClip, vrmaPath);
       } else {
-        // Load async — fire and forget
         loadVrmaClip(vrm, vrmaPath).then(clip => {
           if (clip && mixer) {
             actionClipCache.set(vrmaPath, clip);
-            const action = mixer.clipAction(clip);
-            action.setLoop(THREE.LoopOnce);
-            action.clampWhenFinished = true;
-            action.play();
+            _playOneShotClip(clip, vrmaPath);
           }
         }).catch(() => { /* ignore load errors */ });
       }
     }
   }
 
-  // 1. Transition idle animation parameters (breathing, sway, head motion, etc.)
-  if (idleAnimator) {
-    setIdleState(idleAnimator, state);
-    // Apply multipliers on top of the state-based params
-    if (multipliers) {
-      if (multipliers.amplitude !== undefined) {
-        idleAnimator.targetParams.intensity *= multipliers.amplitude;
-        idleAnimator.targetParams.headMotion *= multipliers.amplitude;
-      }
-      if (multipliers.intensity !== undefined) {
-        idleAnimator.targetParams.breathDepth *= multipliers.intensity;
-        idleAnimator.targetParams.armSwing *= multipliers.intensity;
-      }
-      if (multipliers.speed !== undefined) {
-        // Speed is handled by animation clock FPS, but we can scale the delta
-        // For procedural animations, higher speed = larger effective delta
-      }
-    }
-  }
+  // Bone reactions (tap head-nod, etc.) are disabled — VRM uses
+  // explicit VRMA animations for all movement. Keep facial expressions.
 
-  // 2. Trigger one-shot bone reactions (success arms-up, error head-shake, etc.)
-  if (reactionState) triggerReaction(reactionState, state);
-
-  // 3. Blend to matching facial expression with auto-reset to neutral
+  // Blend to matching facial expression with auto-reset to neutral
   if (emoteState) {
     const emotion = mapStateToEmotion(state);
     if (emotion === 'neutral') {
@@ -882,7 +883,6 @@ export function destroyVRM(): void {
   blinkState = null;
   saccadeState = null;
   skeletonState = null;
-  idleAnimator = null;
   reactionState = null;
   if (emoteState) {
     disposeEmote(emoteState);
@@ -893,6 +893,8 @@ export function destroyVRM(): void {
   idleClipAction = null;
   actionAnimMap = {};
   actionClipCache.clear();
+  _wasActiveClip = false;
+  _activeOneShot = null;
   eyeTrackingCtx = null;
   eyeTrackingState = createEyeTrackingState();
 
@@ -942,6 +944,58 @@ function disposeMaterial(mat: any): void {
     if (val?.isTexture) val.dispose();
   }
   mat.dispose();
+}
+
+/**
+ * Trigger a specific .vrma action file as a one-shot via the mixer.
+ * If another one-shot is already playing, it is stopped cleanly first.
+ */
+export function triggerAction(relativePath: string, _fileName: string): void {
+  if (!vrm || !mixer) return;
+  const vrmaPath = path.isAbsolute(relativePath) ? relativePath : path.resolve('vrm_model', relativePath);
+  if (!fs.existsSync(vrmaPath)) { console.warn('[VRM] Action file not found:', vrmaPath); return; }
+
+  // Stop any currently-playing one-shot and reset to rest pose before
+  // starting the new one. This prevents overlapping clips from fighting
+  // over the same bones and breaking the skeleton state.
+  _stopActiveOneShot();
+
+  // Use cached clip
+  if (actionClipCache.has(vrmaPath)) {
+    _playOneShotClip(actionClipCache.get(vrmaPath)!, vrmaPath);
+    return;
+  }
+  // Load async
+  loadVrmaClip(vrm, vrmaPath).then(clip => {
+    if (clip && mixer) {
+      actionClipCache.set(vrmaPath, clip);
+      _playOneShotClip(clip, vrmaPath);
+    }
+  }).catch(() => { /* ignore */ });
+}
+
+/** Stop the active one-shot action and reset bones to rest pose. */
+function _stopActiveOneShot(): void {
+  if (_activeOneShot) {
+    try { _activeOneShot.stop(); } catch (_) { /* */ }
+    _activeOneShot = null;
+  }
+  // Reset bones to rest pose so the next animation starts from T-pose
+  if (skeletonState) {
+    resetAllBones(skeletonState);
+  }
+}
+
+/** Play a one-shot clip via the mixer. Tracks the action for later cleanup. */
+function _playOneShotClip(clip: any, label: string): void {
+  if (!mixer) return;
+  const action = mixer.clipAction(clip);
+  action.setLoop(THREE.LoopOnce);
+  action.clampWhenFinished = true;
+  action.reset();
+  action.play();
+  _activeOneShot = action;
+  console.log('[VRM] Triggered action:', label, 'duration:', clip.duration?.toFixed(2), 's');
 }
 
 export function getAvailableMotionGroups(): string[] {

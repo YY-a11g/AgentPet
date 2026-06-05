@@ -53,7 +53,7 @@ export interface AppearanceConfig {
   sharedAnimationPath?: string;
 }
 
-export type ModelType = '2d-sprite' | '2d-spine' | '3d-gltf' | '3d-vrm' | 'live2d-cubism';
+export type ModelType = '2d-sprite' | '2d-spine' | '3d-gltf' | '3d-vrm' | '3d-glb' | 'live2d-cubism';
 
 // ---------- Tool permission ----------
 export interface ToolPermission {

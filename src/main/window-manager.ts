@@ -28,6 +28,7 @@ export type WindowManagerConfig = {
 
 export class WindowManager {
   private windows: Map<string, PetWindow> = new Map();
+  private bubbleWindows: Map<string, BrowserWindow> = new Map();
   private zCounter: number = 0;
   private config: WindowManagerConfig;
   private preloadPath: string;
@@ -306,6 +307,71 @@ export class WindowManager {
     return this.windows.size;
   }
 
+  // ---- speech bubble window ----
+
+  showSpeechBubble(petId: string, text: string, duration: number = 5000): void {
+    const petWin = this.windows.get(petId);
+    if (!petWin || petWin.browserWindow.isDestroyed()) return;
+
+    // Create bubble window if needed
+    let bubbleWin = this.bubbleWindows.get(petId);
+    if (!bubbleWin || bubbleWin.isDestroyed()) {
+      bubbleWin = new BrowserWindow({
+        width: 300,
+        height: 80,
+        transparent: true,
+        frame: false,
+        alwaysOnTop: true,
+        skipTaskbar: true,
+        resizable: false,
+        webPreferences: {
+          nodeIntegration: true,
+          contextIsolation: false,
+        },
+      });
+      bubbleWin.loadFile('dist/renderer/speech-bubble.html');
+      this.bubbleWindows.set(petId, bubbleWin);
+    }
+
+    // Position bubble relative to pet window
+    const petBounds = petWin.browserWindow.getBounds();
+    const display = screen.getDisplayMatching(petBounds);
+    const screenCenterX = display.bounds.x + display.bounds.width / 2;
+    const petCenterX = petBounds.x + petBounds.width / 2;
+    const isOnLeft = petCenterX < screenCenterX;
+
+    const bubbleW = 300;
+    const bubbleH = 80;
+    const gap = 8;
+
+    let bubbleX: number;
+    const bubbleY = petBounds.y + petBounds.height / 2 - bubbleH / 2;
+
+    if (isOnLeft) {
+      // Pet on left → bubble on right, arrow points left
+      bubbleX = petBounds.x + petBounds.width + gap;
+    } else {
+      // Pet on right → bubble on left, arrow points right
+      bubbleX = petBounds.x - bubbleW - gap;
+    }
+
+    bubbleWin.setPosition(Math.round(bubbleX), Math.round(bubbleY));
+    bubbleWin.webContents.send('bubble:show', {
+      text,
+      arrow: isOnLeft ? 'left' : 'right',
+      duration,
+    });
+    bubbleWin.showInactive();
+  }
+
+  hideSpeechBubble(petId: string): void {
+    const bubbleWin = this.bubbleWindows.get(petId);
+    if (bubbleWin && !bubbleWin.isDestroyed()) {
+      bubbleWin.hide();
+      bubbleWin.webContents.send('bubble:show', { text: '', arrow: '', duration: 0 });
+    }
+  }
+
   // ---- cleanup ----
 
   destroyAll(): void {
@@ -315,5 +381,9 @@ export class WindowManager {
       }
     }
     this.windows.clear();
+    for (const [, bubbleWin] of this.bubbleWindows) {
+      if (!bubbleWin.isDestroyed()) bubbleWin.destroy();
+    }
+    this.bubbleWindows.clear();
   }
 }

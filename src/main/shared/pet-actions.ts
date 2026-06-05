@@ -9,6 +9,7 @@ import { ConfigRuntime } from '../../core/config-runtime';
 
 const MODEL_DIR = path.resolve(__dirname, '..', '..', '..', 'live2d_model');
 const VRM_MODEL_DIR = path.resolve(__dirname, '..', '..', '..', 'vrm_model');
+const GLB_MODEL_DIR = path.resolve(__dirname, '..', '..', '..', 'glb_model');
 
 export async function createPetWithWindow(
   petManager: PetManager,
@@ -72,7 +73,7 @@ export function openChatWindow(
 
   const existing = chatWindows.get(petId);
   if (existing && !existing.isDestroyed()) {
-    existing.focus();
+    existing.close();
     return;
   }
 
@@ -85,6 +86,7 @@ export function openChatWindow(
     resizable: true,
     minimizable: true,
     alwaysOnTop: true,
+    autoHideMenuBar: true,
     webPreferences: {
       preload: preloadPath,
       nodeIntegration: false,
@@ -180,6 +182,51 @@ export function scanModels(): ModelEntry[] {
     }
   }
 
+  // GLB models — scan per-character folders and top-level .glb files
+  if (fs.existsSync(GLB_MODEL_DIR)) {
+    try {
+      const entries = fs.readdirSync(GLB_MODEL_DIR, { withFileTypes: true });
+      for (const entry of entries) {
+        if (entry.isDirectory()) {
+          const dirPath = path.join(GLB_MODEL_DIR, entry.name);
+          try {
+            // Main model: .glb file with the same name as the folder
+            const mainGlb = entry.name + '.glb';
+            const mainPath = path.join(dirPath, mainGlb);
+            if (fs.existsSync(mainPath)) {
+              const relative = path.relative(GLB_MODEL_DIR, mainPath).replace(/\\/g, '/');
+              results.push({
+                name: entry.name.replace(/_/g, ' '),
+                path: relative,
+                modelType: '3d-glb',
+              });
+            } else {
+              // Fallback: any .glb in the folder
+              for (const f of fs.readdirSync(dirPath)) {
+                if (f.toLowerCase().endsWith('.glb')) {
+                  const modelPath = path.join(dirPath, f);
+                  const relative = path.relative(GLB_MODEL_DIR, modelPath).replace(/\\/g, '/');
+                  results.push({
+                    name: entry.name.replace(/_/g, ' '),
+                    path: relative,
+                    modelType: '3d-glb',
+                  });
+                }
+              }
+            }
+          } catch (_) { /* skip */ }
+        } else if (entry.name.toLowerCase().endsWith('.glb')) {
+          const relative = path.relative(GLB_MODEL_DIR, path.join(GLB_MODEL_DIR, entry.name)).replace(/\\/g, '/');
+          results.push({
+            name: entry.name.replace('.glb', '').replace(/_/g, ' '),
+            path: relative,
+            modelType: '3d-glb',
+          });
+        }
+      }
+    } catch (_) { /* skip */ }
+  }
+
   return results;
 }
 
@@ -232,25 +279,170 @@ export function scanAnimations(modelRelativePath: string): AnimationEntry[] {
   return results;
 }
 
+// ---- Unified action scanning (Live2D + VRM + GLB) ----
+
+export type UnifiedAction = {
+  name: string;          // display name (from .md or filename)
+  file: string;          // action file name (e.g. "walk.vrma")
+  path: string;          // relative path to action file
+  source: 'model' | 'shared';  // where the action lives
+  modelType: string;     // '3d-vrm' | '3d-glb' | 'live2d-cubism'
+  description: string;   // from .md file
+  triggerState: string;  // suggested trigger state
+  isLoop: boolean;       // looping or one-shot
+  duration: string;      // estimated duration
+  autoTrigger: boolean;  // auto-trigger on state change
+};
+
+function parseActionMd(dir: string, baseName: string): { description: string; triggerState: string; isLoop: boolean; duration: string; autoTrigger: boolean } {
+  const mdPath = path.join(dir, baseName + '.md');
+  const defaults = { description: '', triggerState: baseName.toLowerCase(), isLoop: false, duration: '', autoTrigger: false };
+  try {
+    if (!fs.existsSync(mdPath)) return defaults;
+    const content = fs.readFileSync(mdPath, 'utf8');
+    const lines = content.split('\n');
+    let desc = '';
+    let trigger = baseName.toLowerCase();
+    let loop = false;
+    let duration = '';
+    let auto = false;
+    let inDesc = false;
+    for (const line of lines) {
+      const trimmed = line.trim();
+      if (trimmed.startsWith('## 描述') || trimmed.startsWith('## Description')) { inDesc = true; continue; }
+      if (trimmed.startsWith('## ') && !trimmed.startsWith('## 描述')) { inDesc = false; }
+      if (inDesc && trimmed && !trimmed.startsWith('#')) { desc += (desc ? ' ' : '') + trimmed; }
+      if (trimmed.startsWith('- 状态:') || trimmed.startsWith('- State:')) trigger = trimmed.split(':')[1]?.trim() || trigger;
+      if (trimmed.startsWith('- 循环:') || trimmed.startsWith('- Loop:')) loop = trimmed.toLowerCase().includes('是') || trimmed.toLowerCase().includes('yes') || trimmed.toLowerCase().includes('true');
+      if (trimmed.startsWith('- 预估时长:') || trimmed.startsWith('- Duration:')) duration = trimmed.split(':')[1]?.trim() || '';
+      if (trimmed.startsWith('- 自动触发:') || trimmed.startsWith('- Auto-trigger:')) auto = trimmed.toLowerCase().includes('是') || trimmed.toLowerCase().includes('yes') || trimmed.toLowerCase().includes('true');
+    }
+    return { description: desc, triggerState: trigger, isLoop: loop, duration, autoTrigger: auto };
+  } catch (_) { return defaults; }
+}
+
+/**
+ * Scan available actions for a model across all model types.
+ */
+export function scanUnifiedActions(modelPath: string, modelType: string): UnifiedAction[] {
+  const results: UnifiedAction[] = [];
+  const mdCache = new Map<string, any>();
+
+  if (modelType === 'live2d-cubism') {
+    const fullPath = path.resolve(MODEL_DIR, modelPath);
+    const dir = path.dirname(fullPath);
+    try {
+      const jsonPath = fs.existsSync(fullPath) ? fullPath : path.join(dir, path.basename(fullPath));
+      if (fs.existsSync(jsonPath)) {
+        const modelJson = JSON.parse(fs.readFileSync(jsonPath, 'utf8'));
+        const motions: Record<string, any[]> = modelJson.FileReferences?.Motions || {};
+        for (const [group, files] of Object.entries(motions)) {
+          const groupName = group || 'default';
+          for (const f of (files as any[])) {
+            const fileName = (f.File || f.file || '');
+            const baseName = fileName.replace(/\.[^.]*$/, '');
+            const md = parseActionMd(dir, baseName);
+            results.push({
+              name: md.description ? `${groupName}: ${md.description}` : `${groupName}: ${baseName}`,
+              file: fileName, path: path.relative(MODEL_DIR, path.join(dir, fileName)).replace(/\\/g, '/'),
+              source: 'model', modelType: 'live2d-cubism',
+              description: md.description || `${groupName} 动作`,
+              triggerState: md.triggerState || groupName.toLowerCase(),
+              isLoop: groupName === 'Idle' ? true : md.isLoop,
+              duration: md.duration, autoTrigger: groupName === 'Idle' ? true : md.autoTrigger,
+            });
+          }
+        }
+      }
+    } catch (_) { /* skip */ }
+  }
+
+  if (modelType === '3d-vrm') {
+    const fullModelPath = path.resolve(VRM_MODEL_DIR, modelPath);
+    const modelDir = path.dirname(fullModelPath);
+    const scanDirs = [
+      { dir: modelDir, source: 'model' as const },
+      { dir: path.join(VRM_MODEL_DIR, 'shared'), source: 'shared' as const },
+    ];
+    const seen = new Set<string>();
+    for (const { dir, source } of scanDirs) {
+      try {
+        if (!fs.existsSync(dir)) continue;
+        for (const f of fs.readdirSync(dir)) {
+          if (!f.toLowerCase().endsWith('.vrma')) continue;
+          const baseName = f.replace(/\.vrma$/i, '');
+          if (seen.has(baseName)) continue;
+          seen.add(baseName);
+          const md = mdCache.get(baseName) || parseActionMd(dir, baseName);
+          mdCache.set(baseName, md);
+          results.push({
+            name: baseName.replace(/_/g, ' '),
+            file: f,
+            path: source === 'shared' ? path.join('shared', f).replace(/\\/g, '/') : path.relative(VRM_MODEL_DIR, path.join(dir, f)).replace(/\\/g, '/'),
+            source, modelType: '3d-vrm',
+            description: md.description || `${baseName} 动作`,
+            triggerState: md.triggerState || baseName.toLowerCase(),
+            isLoop: md.isLoop, duration: md.duration, autoTrigger: md.autoTrigger,
+          });
+        }
+      } catch (_) { /* skip */ }
+    }
+  }
+
+  if (modelType === '3d-glb') {
+    const fullModelPath = path.resolve(GLB_MODEL_DIR, modelPath);
+    const modelDir = path.dirname(fullModelPath);
+    const mainFileName = path.basename(fullModelPath).toLowerCase();
+    try {
+      if (fs.existsSync(modelDir)) {
+        for (const f of fs.readdirSync(modelDir)) {
+          if (!f.toLowerCase().endsWith('.glb')) continue;
+          if (f.toLowerCase() === mainFileName) continue;
+          const baseName = f.replace(/\.glb$/i, '');
+          const md = parseActionMd(modelDir, baseName);
+          results.push({
+            name: baseName.replace(/_/g, ' '),
+            file: f,
+            path: path.relative(GLB_MODEL_DIR, path.join(modelDir, f)).replace(/\\/g, '/'),
+            source: 'model', modelType: '3d-glb',
+            description: md.description || `${baseName} 动作`,
+            triggerState: md.triggerState || baseName.toLowerCase(),
+            isLoop: md.isLoop, duration: md.duration, autoTrigger: md.autoTrigger,
+          });
+        }
+      }
+    } catch (_) { /* skip */ }
+  }
+
+  return results;
+}
+
 export function resolveModelPath(relativePath: string, modelType?: string): string {
-  // Auto-detect from path: .vrm file, directory containing .vrm, or Live2D
+  // Auto-detect from path: .vrm file, .glb file, directory containing either, or Live2D
   if (modelType === '3d-vrm' || relativePath.toLowerCase().endsWith('.vrm')) {
     return path.resolve(VRM_MODEL_DIR, relativePath);
+  }
+  if (modelType === '3d-glb' || relativePath.toLowerCase().endsWith('.glb')) {
+    return path.resolve(GLB_MODEL_DIR, relativePath);
   }
   if (modelType === 'live2d-cubism' || relativePath.endsWith('.model3.json')) {
     return path.resolve(MODEL_DIR, relativePath);
   }
-  // Could be a directory — check if it contains .vrm files
+  // Could be a directory — check what kind
   try {
     const fullPath = path.resolve(VRM_MODEL_DIR, relativePath);
     if (fs.statSync(fullPath).isDirectory()) {
       const entries = fs.readdirSync(fullPath);
-      if (entries.some((f: string) => f.toLowerCase().endsWith('.vrm'))) {
-        return fullPath;
-      }
+      if (entries.some((f: string) => f.toLowerCase().endsWith('.vrm'))) return fullPath;
     }
   } catch (_) { /* fall through */ }
-  // Default: resolve to Live2D directory
+  try {
+    const fullPath = path.resolve(GLB_MODEL_DIR, relativePath);
+    if (fs.statSync(fullPath).isDirectory()) {
+      const entries = fs.readdirSync(fullPath);
+      if (entries.some((f: string) => f.toLowerCase().endsWith('.glb'))) return fullPath;
+    }
+  } catch (_) { /* fall through */ }
   return path.resolve(MODEL_DIR, relativePath);
 }
 

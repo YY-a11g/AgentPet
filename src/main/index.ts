@@ -224,12 +224,9 @@ with a personality. Keep responses short (1-3 sentences). Use your tools when he
   // Wire windowManager into tool IPC bridge so trigger_motion can send to renderer
   toolIPC.windowManager = windowManager;
 
-  // Wire behavior engine bubble actions → pet window IPC
+  // Wire behavior engine bubble actions → speech bubble window
   petManager.onShowBubble = (petId: string, text: string, duration: number) => {
-    const win = windowManager.getWindow(petId);
-    if (win && !win.browserWindow.isDestroyed()) {
-      win.browserWindow.webContents.send('pet:showBubble', text, duration);
-    }
+    windowManager.showSpeechBubble(petId, text, duration);
   };
 
   // Wire agent state changes → pet window IPC

@@ -76,7 +76,7 @@ export function registerIPCHandlers(ctx: IPCHandlerContext): void {
       // Show speech bubble on the pet window
       const petWin = windowManager.getWindow(petId);
       if (petWin && !petWin.browserWindow.isDestroyed()) {
-        petWin.browserWindow.webContents.send('pet:showChatBubble', { text: response });
+        windowManager.showSpeechBubble(petId, response, 8000);
       }
 
       return { text: response };

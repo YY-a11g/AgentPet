@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { background: transparent; overflow: hidden; user-select: none; }
+  #bubble {
+    background: rgba(255, 255, 255, 0.94);
+    color: #333;
+    border-radius: 14px;
+    padding: 10px 14px;
+    font-size: 13px;
+    line-height: 1.5;
+    font-family: 'Segoe UI', system-ui, sans-serif;
+    max-width: 260px;
+    min-width: 40px;
+    word-break: break-word;
+    box-shadow: 0 3px 16px rgba(0,0,0,0.18);
+    position: relative;
+  }
+  #bubble.arrow-left::after {
+    content: ''; position: absolute; top: 14px; left: -8px;
+    width: 0; height: 0;
+    border-top: 7px solid transparent;
+    border-bottom: 7px solid transparent;
+    border-right: 8px solid rgba(255, 255, 255, 0.94);
+  }
+  #bubble.arrow-right::after {
+    content: ''; position: absolute; top: 14px; right: -8px;
+    width: 0; height: 0;
+    border-top: 7px solid transparent;
+    border-bottom: 7px solid transparent;
+    border-left: 8px solid rgba(255, 255, 255, 0.94);
+  }
+</style>
+</head>
+<body>
+<div id="bubble"></div>
+<script>
+  const { ipcRenderer } = require('electron');
+  const bubbleEl = document.getElementById('bubble');
+  let hideTimer = null;
+
+  ipcRenderer.on('bubble:show', (_event, data) => {
+    bubbleEl.textContent = data.text;
+    bubbleEl.className = data.arrow === 'left' ? 'arrow-left' : 'arrow-right';
+    if (hideTimer) clearTimeout(hideTimer);
+    hideTimer = setTimeout(() => {
+      bubbleEl.textContent = '';
+      bubbleEl.className = '';
+    }, data.duration || 5000);
+  });
+</script>
+</body>
+</html>
