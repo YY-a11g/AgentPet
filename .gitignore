@@ -12,6 +12,10 @@ release/
 # Large binary assets (Live2D models)
 live2d_model/
 
+# Large 3D model files
+*.vrm
+*.glb
+
 # Pet data (personal conversations, API keys)
 Pet/
 

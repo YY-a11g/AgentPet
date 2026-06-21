@@ -123,8 +123,16 @@
     // Avatar
     var avatar = document.createElement('div');
     avatar.className = 'msg-avatar ' + role + '-avatar';
-    avatar.style.background = role === 'user' ? '#5b9bd5' : petColor;
-    avatar.textContent = role === 'user' ? '我' : (petName[0] || '宠');
+    if (role !== 'user' && petAvatar) {
+      avatar.style.background = 'none';
+      var img = document.createElement('img');
+      img.src = petAvatar;
+      img.style.cssText = 'width:100%;height:100%;border-radius:50%;object-fit:cover;';
+      avatar.appendChild(img);
+    } else {
+      avatar.style.background = role === 'user' ? '#5b9bd5' : petColor;
+      avatar.textContent = role === 'user' ? '我' : (petName[0] || '宠');
+    }
     row.appendChild(avatar);
 
     // Body
@@ -155,8 +163,16 @@
 
       var avatar = document.createElement('div');
       avatar.className = 'msg-avatar pet-avatar';
-      avatar.style.background = petColor;
-      avatar.textContent = petName[0] || '宠';
+      if (petAvatar) {
+        avatar.style.background = 'none';
+        var img = document.createElement('img');
+        img.src = petAvatar;
+        img.style.cssText = 'width:100%;height:100%;border-radius:50%;object-fit:cover;';
+        avatar.appendChild(img);
+      } else {
+        avatar.style.background = petColor;
+        avatar.textContent = petName[0] || '宠';
+      }
       row.appendChild(avatar);
 
       var body = document.createElement('div');
